@@ -16,6 +16,7 @@ import {
 import { UploadInspectionPanel } from "./UploadInspectionPanel";
 import { MetadataEditorPanel } from "./MetadataEditorPanel";
 import { ToastContainer } from "./ToastContainer";
+import { ThemeToggle } from "./ThemeToggle";
 
 function deriveFallbackFilename(originalName: string): string {
   const base = originalName
@@ -154,7 +155,11 @@ export function MetaCleanStudio() {
 
   const handleGenerateWithAi = useCallback(async () => {
     if (!image) {
-      pushToast("error", "Upload an image first", "Select an image before running AI metadata generation.");
+      pushToast(
+        "error",
+        "Upload an image first",
+        "Select an image before running AI metadata generation."
+      );
       return;
     }
 
@@ -180,7 +185,8 @@ export function MetaCleanStudio() {
         pushToast(
           "error",
           "AI Auto-Generation Unavailable",
-          data.error || "Could not generate metadata. You can still edit all fields manually."
+          data.error ||
+            "Could not generate metadata. You can still edit all fields manually."
         );
         return;
       }
@@ -200,7 +206,9 @@ export function MetaCleanStudio() {
       pushToast(
         "error",
         "Network error",
-        err instanceof Error ? err.message : "Failed to reach /api/generate-metadata."
+        err instanceof Error
+          ? err.message
+          : "Failed to reach /api/generate-metadata."
       );
     } finally {
       setIsGenerating(false);
@@ -209,7 +217,11 @@ export function MetaCleanStudio() {
 
   const handleDownloadCleanImage = useCallback(async () => {
     if (!image) {
-      pushToast("error", "No image selected", "Upload an image to clean and download.");
+      pushToast(
+        "error",
+        "No image selected",
+        "Upload an image to clean and download."
+      );
       return;
     }
 
@@ -267,47 +279,44 @@ export function MetaCleanStudio() {
   }, [image, metadata, pushToast]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-zinc-950 text-zinc-100">
-      {/* Ambient top glow */}
-      <div className="pointer-events-none fixed inset-x-0 top-0 h-72 bg-gradient-to-b from-emerald-500/8 via-indigo-500/5 to-transparent" />
-
-      {/* Top Navigation Bar */}
-      <header className="sticky top-0 z-30 border-b border-zinc-800/80 bg-zinc-950/85 backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8 h-16">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 text-zinc-950 shadow-lg shadow-emerald-500/20">
+    <div className="min-h-screen flex flex-col bg-[#f8fafc] dark:bg-[#0b0f17] text-[#0f172a] dark:text-[#f8fafc]">
+      {/* Compact Bordered Top Header */}
+      <header className="sticky top-0 z-30 border-b border-[#e2e8f0] dark:border-[#1f2937] bg-white dark:bg-[#111827]">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8 h-16">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-sky-200 dark:border-sky-400/35 bg-sky-100 dark:bg-sky-400/12 text-sky-600 dark:text-sky-400">
               <ShieldCheck className="h-5 w-5" />
             </div>
-            <div>
-              <h1 className="text-base font-bold tracking-tight text-zinc-100 leading-none">
+            <div className="min-w-0">
+              <h1 className="text-base font-bold tracking-tight text-[#0f172a] dark:text-[#f8fafc] leading-none truncate">
                 MetaClean{" "}
-                <span className="text-emerald-400">SEO Studio</span>
+                <span className="text-sky-600 dark:text-sky-400">Studio</span>
               </h1>
-              <p className="text-[11px] text-zinc-400 mt-1 hidden sm:block">
-                Strip AI/EXIF/XMP/C2PA metadata &amp; inject Windows-native SEO
-                EXIF
+              <p className="text-[11px] text-[#64748b] dark:text-[#94a3b8] mt-1 hidden sm:block truncate">
+                Strip AI metadata &amp; inject Windows-native SEO EXIF
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <span className="hidden md:inline-flex items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900/80 px-3 py-1 text-[11px] text-zinc-300">
-              <Layers className="h-3.5 w-3.5 text-emerald-400" />
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="hidden md:inline-flex items-center gap-1.5 rounded-lg border border-[#e2e8f0] dark:border-[#1f2937] bg-[#f8fafc] dark:bg-[#0b0f17] px-2.5 py-1 text-[11px] font-medium text-[#64748b] dark:text-[#94a3b8]">
+              <Layers className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
               Sharp + PiexifJS
             </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-500/30 bg-indigo-500/10 px-3 py-1 text-[11px] text-indigo-300">
+            <span className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-sky-200 dark:border-sky-400/35 bg-sky-100/70 dark:bg-sky-400/12 px-2.5 py-1 text-[11px] font-medium text-sky-700 dark:text-sky-300">
               <Sparkles className="h-3.5 w-3.5" />
-              Gemini Vision Ready
+              Gemini Vision
             </span>
+            <ThemeToggle />
           </div>
         </div>
       </header>
 
-      {/* Main 2-Column Creator Dashboard */}
-      <main className="relative z-10 mx-auto w-full max-w-7xl flex-1 px-4 sm:px-6 lg:px-8 py-7">
+      {/* Main 2-Column Workspace */}
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 sm:px-6 lg:px-8 py-6">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Left Column: Upload & Inspection */}
-          <div className="lg:col-span-5 lg:sticky lg:top-24">
+          {/* Left Column: Upload & Inspection (Sticky on Desktop) */}
+          <div className="lg:col-span-5 lg:sticky lg:top-22">
             <UploadInspectionPanel
               image={image}
               isInspecting={isInspecting}
@@ -335,9 +344,9 @@ export function MetaCleanStudio() {
         </div>
       </main>
 
-      {/* Footer */}
-      <footer className="border-t border-zinc-900 py-4 text-center text-[11px] text-zinc-500">
-        MetaClean SEO Studio &mdash; Zero-retention server-side image cleaning &amp;
+      {/* Minimal Bordered Footer */}
+      <footer className="border-t border-[#e2e8f0] dark:border-[#1f2937] bg-white dark:bg-[#111827] py-4 text-center text-[11px] text-[#64748b] dark:text-[#94a3b8]">
+        MetaClean Studio &mdash; Zero-retention server-side image cleaning &amp;
         Windows Explorer EXIF injection.
       </footer>
 

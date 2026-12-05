@@ -79,22 +79,25 @@ export function MetadataEditorPanel({
 
   const activePresetInfo = PLATFORM_PRESETS.find((p) => p.id === preset);
 
+  const inputBaseClass =
+    "w-full rounded-[10px] border border-[#e2e8f0] dark:border-[#1f2937] bg-[#f8fafc] dark:bg-[#0b0f17] px-3.5 py-2 text-xs text-[#0f172a] dark:text-[#f8fafc] placeholder:text-[#94a3b8] dark:placeholder:text-[#64748b] focus:border-sky-500 dark:focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-500/20 dark:focus:ring-sky-400/20 transition-colors";
+
   return (
     <div className="flex flex-col gap-5">
       {/* 1. AI Auto-Metadata Generator Card */}
-      <section className="rounded-2xl border border-indigo-500/30 bg-gradient-to-b from-indigo-950/35 to-zinc-900/75 p-5 shadow-xl">
+      <section className="rounded-xl border border-sky-200 dark:border-sky-400/35 bg-white dark:bg-[#111827] p-5">
         <div className="flex items-center justify-between gap-3 mb-4">
-          <div>
-            <h2 className="text-sm font-semibold text-zinc-100 flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-indigo-400" />
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold text-[#0f172a] dark:text-[#f8fafc] flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-sky-600 dark:text-sky-400 shrink-0" />
               AI Auto SEO Metadata Generator
             </h2>
-            <p className="text-xs text-zinc-400 mt-0.5">
-              Powered by Gemini 2.5 Flash Vision — analyzes your image &amp; writes
-              SEO-ready metadata
+            <p className="text-xs text-[#64748b] dark:text-[#94a3b8] mt-0.5">
+              Powered by Gemini 2.5 Flash Vision — analyzes your image &amp;
+              writes SEO-ready metadata
             </p>
           </div>
-          <span className="hidden sm:inline-flex items-center rounded-full border border-indigo-400/25 bg-indigo-500/10 px-2.5 py-0.5 text-[10px] font-mono text-indigo-300">
+          <span className="hidden sm:inline-flex items-center rounded-md border border-sky-200 dark:border-sky-400/35 bg-sky-100 dark:bg-sky-400/12 px-2.5 py-0.5 text-[10px] font-mono font-medium text-sky-700 dark:text-sky-300 shrink-0">
             gemini-2.5-flash
           </span>
         </div>
@@ -103,10 +106,12 @@ export function MetadataEditorPanel({
           <div>
             <label
               htmlFor="target-keyword"
-              className="block text-xs font-medium text-zinc-300 mb-1.5"
+              className="block text-xs font-medium text-[#0f172a] dark:text-[#f8fafc] mb-1.5"
             >
               Target Keyword / Niche{" "}
-              <span className="text-zinc-500 font-normal">(optional)</span>
+              <span className="text-[#64748b] dark:text-[#94a3b8] font-normal">
+                (optional)
+              </span>
             </label>
             <input
               id="target-keyword"
@@ -114,15 +119,15 @@ export function MetadataEditorPanel({
               value={keyword}
               onChange={(e) => onKeywordChange(e.target.value)}
               placeholder="e.g. minimalist desk setup, organic coffee"
-              className="w-full rounded-xl border border-zinc-700/80 bg-zinc-950/80 px-3.5 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/25 transition-all"
+              className={inputBaseClass}
             />
           </div>
 
           <div>
-            <span className="block text-xs font-medium text-zinc-300 mb-1.5">
+            <span className="block text-xs font-medium text-[#0f172a] dark:text-[#f8fafc] mb-1.5">
               Platform Preset
             </span>
-            <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-zinc-800 bg-zinc-950/80 p-1">
+            <div className="grid grid-cols-3 gap-1 rounded-[10px] border border-[#e2e8f0] dark:border-[#1f2937] bg-[#f8fafc] dark:bg-[#0b0f17] p-1">
               {PLATFORM_PRESETS.map((option) => {
                 const isActive = preset === option.id;
                 return (
@@ -130,10 +135,10 @@ export function MetadataEditorPanel({
                     key={option.id}
                     type="button"
                     onClick={() => onPresetChange(option.id)}
-                    className={`rounded-lg px-2 py-1.5 text-[11px] font-medium transition-all cursor-pointer ${
+                    className={`rounded-lg px-2 py-1.5 text-[11px] font-medium transition-colors cursor-pointer ${
                       isActive
-                        ? "bg-indigo-500 text-white shadow-sm"
-                        : "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900"
+                        ? "bg-sky-100 dark:bg-sky-400/12 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-400/35"
+                        : "text-[#64748b] dark:text-[#94a3b8] border border-transparent hover:text-[#0f172a] dark:hover:text-[#f8fafc] hover:bg-white dark:hover:bg-[#111827]"
                     }`}
                   >
                     {option.shortLabel}
@@ -142,7 +147,7 @@ export function MetadataEditorPanel({
               })}
             </div>
             {activePresetInfo && (
-              <p className="mt-1 text-[11px] text-zinc-500">
+              <p className="mt-1.5 text-[11px] text-[#64748b] dark:text-[#94a3b8]">
                 {activePresetInfo.description}
               </p>
             )}
@@ -153,7 +158,7 @@ export function MetadataEditorPanel({
           type="button"
           onClick={onGenerateWithAi}
           disabled={!hasImage || isGenerating}
-          className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-500 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-500/20 hover:bg-indigo-400 disabled:opacity-45 disabled:cursor-not-allowed transition-all cursor-pointer"
+          className="w-full inline-flex items-center justify-center gap-2 rounded-[10px] bg-sky-600 dark:bg-sky-500 px-4 py-2.5 text-sm font-semibold text-white dark:text-[#0b0f17] hover:bg-sky-700 dark:hover:bg-sky-400 disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer"
         >
           {isGenerating ? (
             <>
@@ -170,13 +175,13 @@ export function MetadataEditorPanel({
       </section>
 
       {/* 2. Manual Metadata Editor Card */}
-      <section className="rounded-2xl border border-zinc-800/90 bg-zinc-900/60 p-5 shadow-xl space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-zinc-100 flex items-center gap-2">
-            <SlidersHorizontal className="h-4 w-4 text-emerald-400" />
+      <section className="rounded-xl border border-[#e2e8f0] dark:border-[#1f2937] bg-white dark:bg-[#111827] p-5 space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-[#0f172a] dark:text-[#f8fafc] flex items-center gap-2">
+            <SlidersHorizontal className="h-4 w-4 text-sky-600 dark:text-sky-400 shrink-0" />
             SEO Metadata Editor
           </h2>
-          <span className="text-[11px] text-zinc-500">
+          <span className="text-[11px] text-[#64748b] dark:text-[#94a3b8]">
             All fields editable before export
           </span>
         </div>
@@ -186,12 +191,12 @@ export function MetadataEditorPanel({
           <div>
             <label
               htmlFor="seo-filename"
-              className="block text-xs font-medium text-zinc-300 mb-1.5"
+              className="block text-xs font-medium text-[#0f172a] dark:text-[#f8fafc] mb-1.5"
             >
               SEO Filename
             </label>
             <div className="relative">
-              <FileEdit className="h-3.5 w-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <FileEdit className="h-3.5 w-3.5 text-[#64748b] dark:text-[#94a3b8] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 id="seo-filename"
                 type="text"
@@ -203,7 +208,7 @@ export function MetadataEditorPanel({
                   }))
                 }
                 placeholder="modern-minimalist-workspace.jpg"
-                className="w-full rounded-xl border border-zinc-800 bg-zinc-950/80 pl-9 pr-3 py-2 text-xs font-mono text-emerald-300 placeholder:text-zinc-600 focus:border-emerald-500/60 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                className="w-full rounded-[10px] border border-[#e2e8f0] dark:border-[#1f2937] bg-[#f8fafc] dark:bg-[#0b0f17] pl-9 pr-3 py-2 text-xs font-mono text-sky-700 dark:text-sky-400 placeholder:text-[#94a3b8] dark:placeholder:text-[#64748b] focus:border-sky-500 dark:focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-500/20 dark:focus:ring-sky-400/20 transition-colors"
               />
             </div>
           </div>
@@ -211,7 +216,7 @@ export function MetadataEditorPanel({
           <div>
             <label
               htmlFor="seo-author"
-              className="block text-xs font-medium text-zinc-300 mb-1.5"
+              className="block text-xs font-medium text-[#0f172a] dark:text-[#f8fafc] mb-1.5"
             >
               Author / Brand Name
             </label>
@@ -226,7 +231,7 @@ export function MetadataEditorPanel({
                 }))
               }
               placeholder="Your Brand or Creator Name"
-              className="w-full rounded-xl border border-zinc-800 bg-zinc-950/80 px-3.5 py-2 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500/60 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+              className={inputBaseClass}
             />
           </div>
         </div>
@@ -236,9 +241,12 @@ export function MetadataEditorPanel({
           <div>
             <label
               htmlFor="seo-title"
-              className="block text-xs font-medium text-zinc-300 mb-1.5"
+              className="block text-xs font-medium text-[#0f172a] dark:text-[#f8fafc] mb-1.5"
             >
-              Title <span className="text-zinc-500 font-normal">(Windows Title)</span>
+              Title{" "}
+              <span className="text-[#64748b] dark:text-[#94a3b8] font-normal">
+                (Windows Title)
+              </span>
             </label>
             <input
               id="seo-title"
@@ -248,17 +256,19 @@ export function MetadataEditorPanel({
                 onMetadataChange((prev) => ({ ...prev, title: e.target.value }))
               }
               placeholder="Modern Minimalist Home Office Desk Setup"
-              className="w-full rounded-xl border border-zinc-800 bg-zinc-950/80 px-3.5 py-2 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500/60 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+              className={inputBaseClass}
             />
           </div>
 
           <div>
             <label
               htmlFor="seo-subject"
-              className="block text-xs font-medium text-zinc-300 mb-1.5"
+              className="block text-xs font-medium text-[#0f172a] dark:text-[#f8fafc] mb-1.5"
             >
               Subject{" "}
-              <span className="text-zinc-500 font-normal">(Windows Subject)</span>
+              <span className="text-[#64748b] dark:text-[#94a3b8] font-normal">
+                (Windows Subject)
+              </span>
             </label>
             <input
               id="seo-subject"
@@ -271,24 +281,24 @@ export function MetadataEditorPanel({
                 }))
               }
               placeholder="Workspace Design & Productivity Inspiration"
-              className="w-full rounded-xl border border-zinc-800 bg-zinc-950/80 px-3.5 py-2 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500/60 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+              className={inputBaseClass}
             />
           </div>
         </div>
 
         {/* Description / Comments */}
         <div>
-          <div className="flex items-center justify-between mb-1.5">
+          <div className="flex items-center justify-between gap-2 mb-1.5">
             <label
               htmlFor="seo-description"
-              className="text-xs font-medium text-zinc-300"
+              className="text-xs font-medium text-[#0f172a] dark:text-[#f8fafc]"
             >
               Description / Comments{" "}
-              <span className="text-zinc-500 font-normal">
+              <span className="text-[#64748b] dark:text-[#94a3b8] font-normal">
                 (Windows Comments &amp; ImageDescription)
               </span>
             </label>
-            <span className="text-[11px] font-mono text-zinc-500">
+            <span className="text-[11px] font-mono text-[#64748b] dark:text-[#94a3b8] shrink-0">
               {metadata.description.length} chars
             </span>
           </div>
@@ -303,25 +313,25 @@ export function MetadataEditorPanel({
               }))
             }
             placeholder="Write a clear, natural SEO description summarizing the visual subject and context..."
-            className="w-full rounded-xl border border-zinc-800 bg-zinc-950/80 px-3.5 py-2.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500/60 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 resize-y"
+            className={`${inputBaseClass} py-2.5 resize-y`}
           />
         </div>
 
         {/* Tags / Keywords Chips */}
         <div>
-          <div className="flex items-center justify-between mb-1.5">
+          <div className="flex items-center justify-between gap-2 mb-1.5">
             <label
               htmlFor="seo-tag-input"
-              className="text-xs font-medium text-zinc-300 flex items-center gap-1.5"
+              className="text-xs font-medium text-[#0f172a] dark:text-[#f8fafc] flex items-center gap-1.5"
             >
-              <Tag className="h-3.5 w-3.5 text-zinc-400" />
+              <Tag className="h-3.5 w-3.5 text-[#64748b] dark:text-[#94a3b8]" />
               SEO Tags / Keywords
             </label>
             <span
               className={`text-[11px] font-mono ${
                 metadata.tags.length >= 8 && metadata.tags.length <= 12
-                  ? "text-emerald-400"
-                  : "text-zinc-500"
+                  ? "text-sky-600 dark:text-sky-400 font-medium"
+                  : "text-[#64748b] dark:text-[#94a3b8]"
               }`}
             >
               {metadata.tags.length} tags (target 8–12)
@@ -341,12 +351,12 @@ export function MetadataEditorPanel({
                 }
               }}
               placeholder="Type a keyword and press Enter (or paste comma-separated tags)"
-              className="flex-1 rounded-xl border border-zinc-800 bg-zinc-950/80 px-3.5 py-2 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500/60 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+              className={`flex-1 ${inputBaseClass}`}
             />
             <button
               type="button"
               onClick={() => addTagsFromInput(tagInput)}
-              className="inline-flex items-center gap-1 rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-700 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-[10px] border border-[#e2e8f0] dark:border-[#1f2937] bg-white dark:bg-[#0b0f17] px-3 py-2 text-xs font-medium text-[#0f172a] dark:text-[#f8fafc] hover:border-sky-300 dark:hover:border-sky-400/40 hover:bg-sky-50 dark:hover:bg-sky-400/12 hover:text-sky-700 dark:hover:text-sky-300 transition-colors cursor-pointer shrink-0"
             >
               <Plus className="h-3.5 w-3.5" />
               Add
@@ -358,14 +368,14 @@ export function MetadataEditorPanel({
               {metadata.tags.map((tag, idx) => (
                 <span
                   key={`${tag}-${idx}`}
-                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-700/80 bg-zinc-800/80 px-2.5 py-1 text-xs text-zinc-200"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 dark:border-sky-400/35 bg-sky-100/70 dark:bg-sky-400/12 px-2.5 py-1 text-xs font-medium text-sky-900 dark:text-sky-200"
                 >
                   {tag}
                   <button
                     type="button"
                     onClick={() => removeTag(idx)}
                     aria-label={`Remove tag ${tag}`}
-                    className="rounded-sm text-zinc-400 hover:text-rose-300 transition-colors cursor-pointer"
+                    className="rounded-sm text-sky-600 dark:text-sky-300 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
                   >
                     <X className="h-3 w-3" />
                   </button>
@@ -373,23 +383,27 @@ export function MetadataEditorPanel({
               ))}
             </div>
           ) : (
-            <p className="text-[11px] text-zinc-500 italic">
+            <p className="text-[11px] text-[#64748b] dark:text-[#94a3b8] italic">
               No tags yet. Use AI Auto-Generate or type keywords above.
             </p>
           )}
         </div>
 
         {/* 1-5 Star Rating Selector */}
-        <div className="flex items-center justify-between rounded-xl border border-zinc-800/80 bg-zinc-950/60 px-3.5 py-2.5">
+        <div className="flex items-center justify-between gap-3 rounded-[10px] border border-[#e2e8f0] dark:border-[#1f2937] bg-[#f8fafc] dark:bg-[#0b0f17] px-3.5 py-2.5">
           <div>
-            <p className="text-xs font-medium text-zinc-300">
+            <p className="text-xs font-medium text-[#0f172a] dark:text-[#f8fafc]">
               Windows Star Rating
             </p>
-            <p className="text-[11px] text-zinc-500">
-              Writes Rating (0x4746) &amp; RatingPercent (0x4749)
+            <p className="text-[11px] font-mono text-[#64748b] dark:text-[#94a3b8]">
+              Rating (0x4746) &amp; RatingPercent (0x4749)
             </p>
           </div>
-          <div className="flex items-center gap-1" role="radiogroup" aria-label="Star rating">
+          <div
+            className="flex items-center gap-1 shrink-0"
+            role="radiogroup"
+            aria-label="Star rating"
+          >
             {[1, 2, 3, 4, 5].map((star) => {
               const active = star <= metadata.rating;
               return (
@@ -402,13 +416,13 @@ export function MetadataEditorPanel({
                   onClick={() =>
                     onMetadataChange((prev) => ({ ...prev, rating: star }))
                   }
-                  className="p-1 rounded-md hover:bg-zinc-800 transition-colors cursor-pointer"
+                  className="p-1 rounded-md hover:bg-[#e2e8f0]/70 dark:hover:bg-[#1f2937] transition-colors cursor-pointer"
                 >
                   <Star
                     className={`h-5 w-5 transition-colors ${
                       active
                         ? "fill-amber-400 text-amber-400"
-                        : "text-zinc-700 hover:text-zinc-500"
+                        : "text-[#cbd5e1] dark:text-[#334155] hover:text-[#94a3b8]"
                     }`}
                   />
                 </button>
@@ -426,7 +440,7 @@ export function MetadataEditorPanel({
         type="button"
         onClick={onDownloadCleanImage}
         disabled={!hasImage || isDownloading}
-        className="w-full inline-flex items-center justify-center gap-2.5 rounded-2xl bg-emerald-500 px-5 py-3.5 text-sm font-semibold text-zinc-950 shadow-xl shadow-emerald-500/20 hover:bg-emerald-400 disabled:opacity-45 disabled:cursor-not-allowed transition-all cursor-pointer"
+        className="w-full inline-flex items-center justify-center gap-2.5 rounded-xl bg-sky-600 dark:bg-sky-500 px-5 py-3.5 text-sm font-semibold text-white dark:text-[#0b0f17] hover:bg-sky-700 dark:hover:bg-sky-400 disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer"
       >
         {isDownloading ? (
           <>
