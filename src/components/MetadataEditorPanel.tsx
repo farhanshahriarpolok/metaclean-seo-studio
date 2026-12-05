@@ -4,47 +4,42 @@ import { useState } from "react";
 import {
   Sparkles,
   Loader2,
-  Download,
   Tag,
   Plus,
   X,
   Star,
-  SlidersHorizontal,
   FileEdit,
+  ArrowLeft,
+  ArrowRight,
 } from "lucide-react";
 import {
   PLATFORM_PRESETS,
   type PlatformPreset,
   type SeoMetadata,
 } from "@/lib/types";
-import { WindowsDetailsPreview } from "./WindowsDetailsPreview";
 
 interface MetadataEditorPanelProps {
   hasImage: boolean;
-  keyword: string;
-  onKeywordChange: (value: string) => void;
   preset: PlatformPreset;
   onPresetChange: (preset: PlatformPreset) => void;
   metadata: SeoMetadata;
   onMetadataChange: (updater: (prev: SeoMetadata) => SeoMetadata) => void;
   isGenerating: boolean;
-  isDownloading: boolean;
   onGenerateWithAi: () => void;
-  onDownloadCleanImage: () => void;
+  onBackToUpload: () => void;
+  onProceedToExport: () => void;
 }
 
 export function MetadataEditorPanel({
   hasImage,
-  keyword,
-  onKeywordChange,
   preset,
   onPresetChange,
   metadata,
   onMetadataChange,
   isGenerating,
-  isDownloading,
   onGenerateWithAi,
-  onDownloadCleanImage,
+  onBackToUpload,
+  onProceedToExport,
 }: MetadataEditorPanelProps) {
   const [tagInput, setTagInput] = useState("");
 
@@ -80,54 +75,18 @@ export function MetadataEditorPanel({
   const activePresetInfo = PLATFORM_PRESETS.find((p) => p.id === preset);
 
   const inputBaseClass =
-    "w-full rounded-[10px] border border-[#e2e8f0] dark:border-[#1f2937] bg-[#f8fafc] dark:bg-[#0b0f17] px-3.5 py-2 text-xs text-[#0f172a] dark:text-[#f8fafc] placeholder:text-[#94a3b8] dark:placeholder:text-[#64748b] focus:border-sky-500 dark:focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-500/20 dark:focus:ring-sky-400/20 transition-colors";
+    "w-full rounded-lg border border-[#e2e8f0] dark:border-white/10 bg-[#f8fafc] dark:bg-white/[0.04] px-3 py-2 text-xs text-[#0f172a] dark:text-white placeholder:text-[#94a3b8] dark:placeholder:text-[#64748b] focus:border-sky-500 dark:focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-500/20 dark:focus:ring-sky-400/20 transition-colors";
 
   return (
-    <div className="flex flex-col gap-5">
-      {/* 1. AI Auto-Metadata Generator Card */}
-      <section className="rounded-xl border border-sky-200 dark:border-sky-400/35 bg-white dark:bg-[#111827] p-5">
-        <div className="flex items-center justify-between gap-3 mb-4">
-          <div className="min-w-0">
-            <h2 className="text-sm font-semibold text-[#0f172a] dark:text-[#f8fafc] flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-sky-600 dark:text-sky-400 shrink-0" />
-              AI Auto SEO Metadata Generator
-            </h2>
-            <p className="text-xs text-[#64748b] dark:text-[#94a3b8] mt-0.5">
-              Powered by Gemini 2.5 Flash Vision — analyzes your image &amp;
-              writes SEO-ready metadata
-            </p>
-          </div>
-          <span className="hidden sm:inline-flex items-center rounded-md border border-sky-200 dark:border-sky-400/35 bg-sky-100 dark:bg-sky-400/12 px-2.5 py-0.5 text-[10px] font-mono font-medium text-sky-700 dark:text-sky-300 shrink-0">
-            gemini-2.5-flash
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 mb-4">
-          <div>
-            <label
-              htmlFor="target-keyword"
-              className="block text-xs font-medium text-[#0f172a] dark:text-[#f8fafc] mb-1.5"
-            >
-              Target Keyword / Niche{" "}
-              <span className="text-[#64748b] dark:text-[#94a3b8] font-normal">
-                (optional)
-              </span>
-            </label>
-            <input
-              id="target-keyword"
-              type="text"
-              value={keyword}
-              onChange={(e) => onKeywordChange(e.target.value)}
-              placeholder="e.g. minimalist desk setup, organic coffee"
-              className={inputBaseClass}
-            />
-          </div>
-
-          <div>
-            <span className="block text-xs font-medium text-[#0f172a] dark:text-[#f8fafc] mb-1.5">
+    <div className="space-y-4">
+      {/* AI Preset Bar + Auto-Generate CTA */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 rounded-xl border border-sky-200 dark:border-sky-400/25 bg-sky-50/70 dark:bg-sky-400/[0.07] p-3.5">
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-[11px] font-medium text-[#0f172a] dark:text-white">
               Platform Preset
             </span>
-            <div className="grid grid-cols-3 gap-1 rounded-[10px] border border-[#e2e8f0] dark:border-[#1f2937] bg-[#f8fafc] dark:bg-[#0b0f17] p-1">
+            <div className="inline-flex rounded-lg border border-[#e2e8f0] dark:border-white/10 bg-white dark:bg-black/40 p-0.5">
               {PLATFORM_PRESETS.map((option) => {
                 const isActive = preset === option.id;
                 return (
@@ -135,10 +94,10 @@ export function MetadataEditorPanel({
                     key={option.id}
                     type="button"
                     onClick={() => onPresetChange(option.id)}
-                    className={`rounded-lg px-2 py-1.5 text-[11px] font-medium transition-colors cursor-pointer ${
+                    className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
                       isActive
-                        ? "bg-sky-100 dark:bg-sky-400/12 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-400/35"
-                        : "text-[#64748b] dark:text-[#94a3b8] border border-transparent hover:text-[#0f172a] dark:hover:text-[#f8fafc] hover:bg-white dark:hover:bg-[#111827]"
+                        ? "bg-sky-100 dark:bg-sky-400/20 text-sky-800 dark:text-sky-200 border border-sky-200 dark:border-sky-400/35"
+                        : "text-[#475569] dark:text-[#9c9c9d] border border-transparent hover:text-[#0f172a] dark:hover:text-white"
                     }`}
                   >
                     {option.shortLabel}
@@ -146,57 +105,49 @@ export function MetadataEditorPanel({
                 );
               })}
             </div>
-            {activePresetInfo && (
-              <p className="mt-1.5 text-[11px] text-[#64748b] dark:text-[#94a3b8]">
-                {activePresetInfo.description}
-              </p>
-            )}
           </div>
+          {activePresetInfo && (
+            <p className="text-[11px] text-[#475569] dark:text-[#9c9c9d]">
+              {activePresetInfo.description}
+            </p>
+          )}
         </div>
 
         <button
           type="button"
           onClick={onGenerateWithAi}
           disabled={!hasImage || isGenerating}
-          className="w-full inline-flex items-center justify-center gap-2 rounded-[10px] bg-sky-600 dark:bg-sky-500 px-4 py-2.5 text-sm font-semibold text-white dark:text-[#0b0f17] hover:bg-sky-700 dark:hover:bg-sky-400 disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer"
+          className="inline-flex items-center justify-center gap-2 rounded-lg bg-sky-600 dark:bg-sky-400 px-4 py-2.5 text-xs font-semibold text-white dark:text-[#07080a] hover:bg-sky-700 dark:hover:bg-sky-300 disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0"
         >
           {isGenerating ? (
             <>
-              <Loader2 className="h-4 w-4 animate-spin" />
-              Analyzing Image with Gemini Vision...
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              Analyzing with Gemini...
             </>
           ) : (
             <>
-              <Sparkles className="h-4 w-4" />
+              <Sparkles className="h-3.5 w-3.5" />
               Auto-Generate with AI
+              <kbd className="ml-1 rounded bg-white/20 dark:bg-black/20 px-1.5 py-0.5 text-[10px] font-mono">
+                Ctrl+G
+              </kbd>
             </>
           )}
         </button>
-      </section>
+      </div>
 
-      {/* 2. Manual Metadata Editor Card */}
-      <section className="rounded-xl border border-[#e2e8f0] dark:border-[#1f2937] bg-white dark:bg-[#111827] p-5 space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-[#0f172a] dark:text-[#f8fafc] flex items-center gap-2">
-            <SlidersHorizontal className="h-4 w-4 text-sky-600 dark:text-sky-400 shrink-0" />
-            SEO Metadata Editor
-          </h2>
-          <span className="text-[11px] text-[#64748b] dark:text-[#94a3b8]">
-            All fields editable before export
-          </span>
-        </div>
-
-        {/* SEO Filename + Author */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+      {/* Full Manual SEO Metadata Editor */}
+      <div className="space-y-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label
               htmlFor="seo-filename"
-              className="block text-xs font-medium text-[#0f172a] dark:text-[#f8fafc] mb-1.5"
+              className="block text-[11px] font-medium text-[#0f172a] dark:text-slate-200 mb-1"
             >
               SEO Filename
             </label>
             <div className="relative">
-              <FileEdit className="h-3.5 w-3.5 text-[#64748b] dark:text-[#94a3b8] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <FileEdit className="h-3.5 w-3.5 text-[#64748b] dark:text-[#9c9c9d] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 id="seo-filename"
                 type="text"
@@ -208,7 +159,7 @@ export function MetadataEditorPanel({
                   }))
                 }
                 placeholder="modern-minimalist-workspace.jpg"
-                className="w-full rounded-[10px] border border-[#e2e8f0] dark:border-[#1f2937] bg-[#f8fafc] dark:bg-[#0b0f17] pl-9 pr-3 py-2 text-xs font-mono text-sky-700 dark:text-sky-400 placeholder:text-[#94a3b8] dark:placeholder:text-[#64748b] focus:border-sky-500 dark:focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-500/20 dark:focus:ring-sky-400/20 transition-colors"
+                className="w-full rounded-lg border border-[#e2e8f0] dark:border-white/10 bg-[#f8fafc] dark:bg-white/[0.04] pl-8 pr-3 py-2 text-xs font-mono text-sky-700 dark:text-sky-300 placeholder:text-[#94a3b8] dark:placeholder:text-[#64748b] focus:border-sky-500 dark:focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-500/20 dark:focus:ring-sky-400/20 transition-colors"
               />
             </div>
           </div>
@@ -216,7 +167,7 @@ export function MetadataEditorPanel({
           <div>
             <label
               htmlFor="seo-author"
-              className="block text-xs font-medium text-[#0f172a] dark:text-[#f8fafc] mb-1.5"
+              className="block text-[11px] font-medium text-[#0f172a] dark:text-slate-200 mb-1"
             >
               Author / Brand Name
             </label>
@@ -236,16 +187,15 @@ export function MetadataEditorPanel({
           </div>
         </div>
 
-        {/* Title & Subject */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label
               htmlFor="seo-title"
-              className="block text-xs font-medium text-[#0f172a] dark:text-[#f8fafc] mb-1.5"
+              className="block text-[11px] font-medium text-[#0f172a] dark:text-slate-200 mb-1"
             >
               Title{" "}
-              <span className="text-[#64748b] dark:text-[#94a3b8] font-normal">
-                (Windows Title)
+              <span className="font-mono text-[10px] text-[#64748b] dark:text-[#9c9c9d]">
+                (XPTitle)
               </span>
             </label>
             <input
@@ -263,11 +213,11 @@ export function MetadataEditorPanel({
           <div>
             <label
               htmlFor="seo-subject"
-              className="block text-xs font-medium text-[#0f172a] dark:text-[#f8fafc] mb-1.5"
+              className="block text-[11px] font-medium text-[#0f172a] dark:text-slate-200 mb-1"
             >
               Subject{" "}
-              <span className="text-[#64748b] dark:text-[#94a3b8] font-normal">
-                (Windows Subject)
+              <span className="font-mono text-[10px] text-[#64748b] dark:text-[#9c9c9d]">
+                (XPSubject)
               </span>
             </label>
             <input
@@ -286,25 +236,24 @@ export function MetadataEditorPanel({
           </div>
         </div>
 
-        {/* Description / Comments */}
         <div>
-          <div className="flex items-center justify-between gap-2 mb-1.5">
+          <div className="flex items-center justify-between gap-2 mb-1">
             <label
               htmlFor="seo-description"
-              className="text-xs font-medium text-[#0f172a] dark:text-[#f8fafc]"
+              className="text-[11px] font-medium text-[#0f172a] dark:text-slate-200"
             >
               Description / Comments{" "}
-              <span className="text-[#64748b] dark:text-[#94a3b8] font-normal">
-                (Windows Comments &amp; ImageDescription)
+              <span className="font-mono text-[10px] text-[#64748b] dark:text-[#9c9c9d]">
+                (XPComment · ImageDescription)
               </span>
             </label>
-            <span className="text-[11px] font-mono text-[#64748b] dark:text-[#94a3b8] shrink-0">
+            <span className="text-[10px] font-mono text-[#64748b] dark:text-[#9c9c9d]">
               {metadata.description.length} chars
             </span>
           </div>
           <textarea
             id="seo-description"
-            rows={3}
+            rows={2}
             value={metadata.description}
             onChange={(e) =>
               onMetadataChange((prev) => ({
@@ -313,32 +262,32 @@ export function MetadataEditorPanel({
               }))
             }
             placeholder="Write a clear, natural SEO description summarizing the visual subject and context..."
-            className={`${inputBaseClass} py-2.5 resize-y`}
+            className={`${inputBaseClass} resize-y`}
           />
         </div>
 
-        {/* Tags / Keywords Chips */}
+        {/* SEO Tags / Keywords */}
         <div>
-          <div className="flex items-center justify-between gap-2 mb-1.5">
+          <div className="flex items-center justify-between gap-2 mb-1">
             <label
               htmlFor="seo-tag-input"
-              className="text-xs font-medium text-[#0f172a] dark:text-[#f8fafc] flex items-center gap-1.5"
+              className="text-[11px] font-medium text-[#0f172a] dark:text-slate-200 flex items-center gap-1.5"
             >
-              <Tag className="h-3.5 w-3.5 text-[#64748b] dark:text-[#94a3b8]" />
+              <Tag className="h-3 w-3 text-sky-600 dark:text-sky-400" />
               SEO Tags / Keywords
             </label>
             <span
-              className={`text-[11px] font-mono ${
+              className={`text-[10px] font-mono ${
                 metadata.tags.length >= 8 && metadata.tags.length <= 12
-                  ? "text-sky-600 dark:text-sky-400 font-medium"
-                  : "text-[#64748b] dark:text-[#94a3b8]"
+                  ? "text-sky-600 dark:text-sky-300 font-medium"
+                  : "text-[#64748b] dark:text-[#9c9c9d]"
               }`}
             >
               {metadata.tags.length} tags (target 8–12)
             </span>
           </div>
 
-          <div className="flex gap-2 mb-2.5">
+          <div className="flex gap-2 mb-2">
             <input
               id="seo-tag-input"
               type="text"
@@ -350,13 +299,13 @@ export function MetadataEditorPanel({
                   addTagsFromInput(tagInput);
                 }
               }}
-              placeholder="Type a keyword and press Enter (or paste comma-separated tags)"
+              placeholder="Type keyword + Enter (or paste comma-separated tags)"
               className={`flex-1 ${inputBaseClass}`}
             />
             <button
               type="button"
               onClick={() => addTagsFromInput(tagInput)}
-              className="inline-flex items-center gap-1 rounded-[10px] border border-[#e2e8f0] dark:border-[#1f2937] bg-white dark:bg-[#0b0f17] px-3 py-2 text-xs font-medium text-[#0f172a] dark:text-[#f8fafc] hover:border-sky-300 dark:hover:border-sky-400/40 hover:bg-sky-50 dark:hover:bg-sky-400/12 hover:text-sky-700 dark:hover:text-sky-300 transition-colors cursor-pointer shrink-0"
+              className="inline-flex items-center gap-1 rounded-lg border border-[#e2e8f0] dark:border-white/12 bg-white dark:bg-white/[0.05] px-3 py-2 text-xs font-medium text-[#0f172a] dark:text-white hover:border-sky-300 dark:hover:border-sky-400/40 hover:bg-sky-50 dark:hover:bg-sky-400/12 transition-colors cursor-pointer shrink-0"
             >
               <Plus className="h-3.5 w-3.5" />
               Add
@@ -368,14 +317,14 @@ export function MetadataEditorPanel({
               {metadata.tags.map((tag, idx) => (
                 <span
                   key={`${tag}-${idx}`}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 dark:border-sky-400/35 bg-sky-100/70 dark:bg-sky-400/12 px-2.5 py-1 text-xs font-medium text-sky-900 dark:text-sky-200"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-sky-200 dark:border-sky-400/30 bg-sky-100/75 dark:bg-sky-400/12 px-2 py-0.5 text-[11px] font-mono text-sky-900 dark:text-sky-200"
                 >
                   {tag}
                   <button
                     type="button"
                     onClick={() => removeTag(idx)}
                     aria-label={`Remove tag ${tag}`}
-                    className="rounded-sm text-sky-600 dark:text-sky-300 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
+                    className="rounded-sm text-sky-600 dark:text-sky-300 hover:text-[#0f172a] dark:hover:text-white transition-colors cursor-pointer"
                   >
                     <X className="h-3 w-3" />
                   </button>
@@ -383,19 +332,19 @@ export function MetadataEditorPanel({
               ))}
             </div>
           ) : (
-            <p className="text-[11px] text-[#64748b] dark:text-[#94a3b8] italic">
-              No tags yet. Use AI Auto-Generate or type keywords above.
+            <p className="text-[11px] text-[#64748b] dark:text-[#9c9c9d] italic">
+              No tags yet. Press Ctrl+G to auto-generate or type keywords above.
             </p>
           )}
         </div>
 
         {/* 1-5 Star Rating Selector */}
-        <div className="flex items-center justify-between gap-3 rounded-[10px] border border-[#e2e8f0] dark:border-[#1f2937] bg-[#f8fafc] dark:bg-[#0b0f17] px-3.5 py-2.5">
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-[#e2e8f0] dark:border-white/10 bg-[#f8fafc] dark:bg-white/[0.03] px-3.5 py-2.5">
           <div>
-            <p className="text-xs font-medium text-[#0f172a] dark:text-[#f8fafc]">
+            <p className="text-xs font-medium text-[#0f172a] dark:text-white">
               Windows Star Rating
             </p>
-            <p className="text-[11px] font-mono text-[#64748b] dark:text-[#94a3b8]">
+            <p className="text-[10px] font-mono text-[#64748b] dark:text-[#9c9c9d]">
               Rating (0x4746) &amp; RatingPercent (0x4749)
             </p>
           </div>
@@ -416,13 +365,13 @@ export function MetadataEditorPanel({
                   onClick={() =>
                     onMetadataChange((prev) => ({ ...prev, rating: star }))
                   }
-                  className="p-1 rounded-md hover:bg-[#e2e8f0]/70 dark:hover:bg-[#1f2937] transition-colors cursor-pointer"
+                  className="p-1 rounded-md hover:bg-sky-100/70 dark:hover:bg-sky-400/15 transition-colors cursor-pointer"
                 >
                   <Star
-                    className={`h-5 w-5 transition-colors ${
+                    className={`h-4 w-4 transition-colors ${
                       active
-                        ? "fill-amber-400 text-amber-400"
-                        : "text-[#cbd5e1] dark:text-[#334155] hover:text-[#94a3b8]"
+                        ? "fill-sky-500 text-sky-500 dark:fill-sky-400 dark:text-sky-400"
+                        : "text-[#cbd5e1] dark:text-white/20 hover:text-sky-400/60"
                     }`}
                   />
                 </button>
@@ -430,30 +379,27 @@ export function MetadataEditorPanel({
             })}
           </div>
         </div>
-      </section>
+      </div>
 
-      {/* 3. Windows Properties -> Details Live Preview */}
-      <WindowsDetailsPreview metadata={metadata} />
-
-      {/* 4. Primary Export CTA */}
-      <button
-        type="button"
-        onClick={onDownloadCleanImage}
-        disabled={!hasImage || isDownloading}
-        className="w-full inline-flex items-center justify-center gap-2.5 rounded-xl bg-sky-600 dark:bg-sky-500 px-5 py-3.5 text-sm font-semibold text-white dark:text-[#0b0f17] hover:bg-sky-700 dark:hover:bg-sky-400 disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer"
-      >
-        {isDownloading ? (
-          <>
-            <Loader2 className="h-4 w-4 animate-spin" />
-            Stripping Metadata &amp; Injecting Windows EXIF...
-          </>
-        ) : (
-          <>
-            <Download className="h-4 w-4" />
-            Download Clean SEO Image
-          </>
-        )}
-      </button>
+      {/* Step Footer Navigation */}
+      <div className="flex items-center justify-between pt-1">
+        <button
+          type="button"
+          onClick={onBackToUpload}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-[#e2e8f0] dark:border-white/12 bg-white dark:bg-white/[0.04] px-3 py-2 text-xs font-medium text-[#475569] dark:text-[#9c9c9d] hover:text-[#0f172a] dark:hover:text-white transition-colors cursor-pointer"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Back to Upload
+        </button>
+        <button
+          type="button"
+          onClick={onProceedToExport}
+          className="inline-flex items-center gap-2 rounded-lg bg-sky-600 dark:bg-sky-400 px-4 py-2 text-xs font-semibold text-white dark:text-[#07080a] hover:bg-sky-700 dark:hover:bg-sky-300 transition-colors cursor-pointer"
+        >
+          Preview Windows EXIF &amp; Export
+          <ArrowRight className="h-3.5 w-3.5" />
+        </button>
+      </div>
     </div>
   );
 }

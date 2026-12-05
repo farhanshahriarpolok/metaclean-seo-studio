@@ -69,14 +69,14 @@ export function ThemeToggle() {
           ? "Switch to light mode"
           : "Switch to dark mode"
       }
-      className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#e2e8f0] dark:border-[#1f2937] bg-white dark:bg-[#111827] text-[#0f172a] dark:text-[#f8fafc] hover:border-sky-300 dark:hover:border-sky-400/50 hover:bg-sky-50 dark:hover:bg-sky-400/12 hover:text-sky-600 dark:hover:text-sky-400 transition-colors cursor-pointer"
+      className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#e2e8f0] dark:border-white/12 bg-white/80 dark:bg-white/[0.05] text-[#475569] dark:text-[#9c9c9d] hover:border-sky-300 dark:hover:border-sky-400/40 hover:bg-sky-50 dark:hover:bg-sky-400/12 hover:text-sky-700 dark:hover:text-sky-300 transition-colors cursor-pointer"
     >
       {theme === null ? (
-        <span className="h-4 w-4" aria-hidden="true" />
+        <span className="h-3.5 w-3.5" aria-hidden="true" />
       ) : isDark ? (
-        <Sun className="h-4 w-4" />
+        <Sun className="h-3.5 w-3.5" />
       ) : (
-        <Moon className="h-4 w-4" />
+        <Moon className="h-3.5 w-3.5" />
       )}
     </button>
   );
