@@ -88,8 +88,9 @@ export async function POST(request: NextRequest) {
       "- Do NOT mention 'AI-generated', 'Midjourney', 'ChatGPT', 'Gemini', or 'prompt' anywhere in the metadata.",
     ].join("\n");
 
+    const model = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite";
     const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
+      model,
       contents: [
         {
           role: "user",

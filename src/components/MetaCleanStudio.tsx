@@ -824,7 +824,7 @@ export function MetaCleanStudio() {
                 <Cpu className="h-4 w-4 text-sky-600 dark:text-sky-400" />
               </div>
               <h3 className="text-sm font-semibold text-[#0f172a] dark:text-white">
-                Gemini 2.5 Flash Vision SEO
+                Gemini 3.5 Flash-Lite Vision SEO
               </h3>
               <p className="mt-2 text-xs leading-relaxed text-[#475569] dark:text-[#9c9c9d]">
                 Analyzes the visual scene and your target keyword to generate a
@@ -958,7 +958,7 @@ export function MetaCleanStudio() {
           <div className="inline-flex items-center gap-2 rounded-full border border-slate-200/90 dark:border-white/10 bg-white/80 dark:bg-white/[0.03] px-3.5 py-1 backdrop-blur-md">
             <span className="h-1.5 w-1.5 rounded-full bg-sky-500 dark:bg-sky-400" />
             <span className="text-[11px] font-mono text-[#475569] dark:text-sky-200/90">
-              100% AI Trace Strip &middot; Sharp + Gemini 2.5 &middot; Stateless
+              100% AI Trace Strip &middot; Sharp + Gemini 3.5 &middot; Stateless
               In-Memory Processing
             </span>
           </div>
