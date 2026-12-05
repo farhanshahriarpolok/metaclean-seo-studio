@@ -954,7 +954,7 @@ export function MetaCleanStudio() {
 
       {/* Clean Centered Static Footer Bar (Zero Overlap) */}
       <footer className="relative z-10 border-t border-slate-200/80 dark:border-white/[0.08] py-7 px-4 text-center">
-        <div className="mx-auto flex max-w-4xl flex-col items-center gap-2">
+        <div className="mx-auto flex max-w-4xl flex-col items-center gap-2.5">
           <div className="inline-flex items-center gap-2 rounded-full border border-slate-200/90 dark:border-white/10 bg-white/80 dark:bg-white/[0.03] px-3.5 py-1 backdrop-blur-md">
             <span className="h-1.5 w-1.5 rounded-full bg-sky-500 dark:bg-sky-400" />
             <span className="text-[11px] font-mono text-[#475569] dark:text-sky-200/90">
@@ -962,9 +962,18 @@ export function MetaCleanStudio() {
               In-Memory Processing
             </span>
           </div>
-          <p className="text-[11px] font-mono text-[#64748b] dark:text-[#9c9c9d]">
-            MetaClean Studio &mdash; Zero-retention AI metadata stripper &amp;
-            Windows-native EXIF engine.
+          <p className="text-xs text-[#64748b] dark:text-[#9c9c9d]">
+            &copy; 2026 MetaClean Studio. All rights reserved.
+            <span className="mx-2 text-slate-300 dark:text-white/20">&middot;</span>
+            Developed by{" "}
+            <a
+              href="https://github.com/farhanshahriarpolok"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-[#0f172a] dark:text-white hover:text-sky-600 dark:hover:text-sky-300 transition-colors"
+            >
+              Farhan Shahriar Polok
+            </a>
           </p>
         </div>
       </footer>
