@@ -7,6 +7,7 @@ import {
   Download,
   ArrowLeft,
   ArrowRight,
+  ChevronRight,
   RefreshCw,
   Trash2,
   ShieldCheck,
@@ -401,7 +402,7 @@ export function MetaCleanStudio() {
       <header className="sticky top-4 z-40 mx-auto w-full max-w-3xl px-4">
         <nav
           aria-label="Primary navigation"
-          className="flex items-center justify-between gap-3 rounded-full border border-[#e2e8f0] dark:border-white/12 bg-white/80 dark:bg-[rgba(12,16,23,0.72)] px-3 sm:px-4 py-2 backdrop-blur-xl shadow-[0_8px_30px_rgba(2,132,199,0.12),inset_0_1px_0_rgba(255,255,255,0.6)] dark:shadow-[0_12px_36px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.12)]"
+          className="flex items-center justify-between gap-4 rounded-full border border-slate-200/90 dark:border-white/12 bg-white/85 dark:bg-[rgba(12,16,23,0.74)] px-3.5 sm:px-5 py-2 backdrop-blur-xl shadow-[0_8px_30px_rgba(15,23,42,0.06),inset_0_1px_0_rgba(255,255,255,0.75)] dark:shadow-[0_12px_36px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.12)]"
         >
           {/* Left: Sky-Blue Diamond/Shield Logo Glyph + Wordmark */}
           <a
@@ -436,42 +437,44 @@ export function MetaCleanStudio() {
             </span>
           </a>
 
-          {/* Center: Muted Inter Anchor Links */}
-          <div className="hidden md:flex items-center gap-6 text-[14px] font-medium text-[#475569] dark:text-[#9c9c9d]">
+          {/* Center: Muted Inter Anchor Links with Subtle Pill Hover */}
+          <div className="hidden md:flex items-center gap-1.5 text-[14px] font-medium text-[#475569] dark:text-[#9c9c9d]">
             <a
               href="#studio"
-              className="hover:text-[#0f172a] dark:hover:text-white transition-colors"
+              className="rounded-full px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-[#0f172a] dark:hover:text-white transition-colors"
             >
               Studio
             </a>
             <a
               href="#exif-engine"
-              className="hover:text-[#0f172a] dark:hover:text-white transition-colors"
+              className="rounded-full px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-[#0f172a] dark:hover:text-white transition-colors"
             >
               EXIF Engine
             </a>
             <a
               href="#features"
-              className="hover:text-[#0f172a] dark:hover:text-white transition-colors"
+              className="rounded-full px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-[#0f172a] dark:hover:text-white transition-colors"
             >
               Features
             </a>
           </div>
 
           {/* Right: Theme Toggle + Near-White Launch Studio Pill CTA */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
             <ThemeToggle />
             <button
               type="button"
               onClick={() => scrollToStudio(true)}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#0f172a] dark:bg-[#eceef1] px-3.5 py-1.5 text-xs font-medium text-white dark:text-[#111317] hover:bg-sky-700 dark:hover:bg-white transition-colors cursor-pointer"
+              className="group inline-flex items-center gap-1.5 rounded-full bg-[#0f172a] dark:bg-[#eceef1] px-3.5 py-1.5 text-xs font-medium text-white dark:text-[#111317] hover:bg-sky-700 dark:hover:bg-white transition-colors cursor-pointer"
             >
+              <span>Launch Studio</span>
               <svg
                 width="12"
                 height="12"
                 viewBox="0 0 24 24"
                 fill="none"
                 aria-hidden="true"
+                className="transition-transform duration-150 group-hover:translate-x-0.5"
               >
                 <path
                   d="M5 12H19M19 12L13 6M19 12L13 18"
@@ -481,7 +484,6 @@ export function MetaCleanStudio() {
                   strokeLinejoin="round"
                 />
               </svg>
-              <span>Launch Studio</span>
             </button>
           </div>
         </nav>
@@ -584,34 +586,26 @@ export function MetaCleanStudio() {
           <div className="rounded-[14px] border border-[#e2e8f0] dark:border-white/10 bg-white/85 dark:bg-[rgba(12,16,23,0.78)] backdrop-blur-xl shadow-[0_24px_70px_rgba(2,132,199,0.14),0_2px_10px_rgba(15,23,42,0.06)] dark:shadow-[0_28px_90px_rgba(2,132,199,0.22),0_0_0_1px_rgba(255,255,255,0.04),inset_0_1px_0_rgba(255,255,255,0.08)] overflow-hidden">
             {/* Top Command Header Bar */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-[#e2e8f0] dark:border-white/10 px-4 py-3 bg-[#f8fafc]/75 dark:bg-white/[0.02]">
-              {/* Left: Search/Command Glyph + Live Target Keyword Input */}
-              <div className="flex items-center gap-2.5 flex-1 min-w-0">
+              {/* Left: Search/Command Glyph + Native Target Keyword Input */}
+              <div className="flex items-center gap-2.5 flex-1 min-w-0 rounded-lg px-2.5 py-1.5 border border-transparent focus-within:border-sky-300 dark:focus-within:border-sky-400/40 focus-within:bg-white/80 dark:focus-within:bg-white/[0.04] focus-within:ring-2 focus-within:ring-sky-500/15 dark:focus-within:ring-sky-400/15 transition-all">
                 <Search className="h-4 w-4 text-sky-600 dark:text-sky-400 shrink-0" />
-                <div className="relative flex items-center flex-1 min-w-0">
-                  {!keyword && (
-                    <span
-                      aria-hidden="true"
-                      className="command-caret mr-1.5 h-4 w-[2px] rounded-full bg-sky-500 dark:bg-sky-400 shrink-0"
-                    />
-                  )}
-                  <input
-                    ref={keywordInputRef}
-                    id="command-keyword-input"
-                    type="text"
-                    value={keyword}
-                    onChange={(e) => setKeyword(e.target.value)}
-                    placeholder="Type target SEO keyword or niche (optional)..."
-                    aria-label="Target SEO keyword or niche"
-                    className="w-full bg-transparent text-sm text-[#0f172a] dark:text-white placeholder:text-[#64748b] dark:placeholder:text-[#9c9c9d] focus:outline-none caret-sky-500 dark:caret-sky-400"
-                  />
-                </div>
+                <input
+                  ref={keywordInputRef}
+                  id="command-keyword-input"
+                  type="text"
+                  value={keyword}
+                  onChange={(e) => setKeyword(e.target.value)}
+                  placeholder="Type target SEO keyword or niche (optional)..."
+                  aria-label="Target SEO keyword or niche"
+                  className="w-full bg-transparent text-sm text-[#0f172a] dark:text-white placeholder:text-[#64748b] dark:placeholder:text-[#9c9c9d] focus:outline-none caret-sky-500 dark:caret-sky-400"
+                />
               </div>
 
-              {/* Right: Compact Step Tabs / Mode Pills */}
+              {/* Right: Recessed Segmented Step Tabs */}
               <div
                 role="tablist"
                 aria-label="Studio workflow steps"
-                className="flex items-center gap-1 rounded-lg border border-[#e2e8f0] dark:border-white/10 bg-white/80 dark:bg-black/35 p-1 overflow-x-auto shrink-0"
+                className="flex items-center gap-1 rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-100/80 dark:bg-white/[0.03] p-1 overflow-x-auto shrink-0"
               >
                 {stepTabs.map((tab) => {
                   const isActive = activeStep === tab.step;
@@ -622,14 +616,20 @@ export function MetaCleanStudio() {
                       role="tab"
                       aria-selected={isActive}
                       onClick={() => setActiveStep(tab.step)}
-                      className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-all cursor-pointer ${
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-all cursor-pointer ${
                         isActive
-                          ? "bg-sky-100 dark:bg-sky-400/18 text-sky-800 dark:text-sky-200 border border-sky-200 dark:border-sky-400/35 shadow-[0_0_16px_rgba(56,189,248,0.16)]"
-                          : "text-[#475569] dark:text-[#9c9c9d] border border-transparent hover:text-[#0f172a] dark:hover:text-white hover:bg-[#f1f5f9] dark:hover:bg-white/[0.05]"
+                          ? "bg-white dark:bg-sky-400/15 text-sky-800 dark:text-sky-100 border border-sky-200/90 dark:border-sky-400/35 shadow-sm"
+                          : "text-[#475569] dark:text-[#9c9c9d] border border-transparent hover:text-[#0f172a] dark:hover:text-white hover:bg-white/60 dark:hover:bg-white/[0.05]"
                       }`}
                     >
                       <span>{tab.label}</span>
-                      <kbd className="hidden sm:inline rounded bg-black/5 dark:bg-white/10 px-1 py-0.5 text-[10px] font-mono text-[#64748b] dark:text-sky-200/80">
+                      <kbd
+                        className={`hidden sm:inline rounded px-1.5 py-0.5 text-[10px] font-mono transition-colors ${
+                          isActive
+                            ? "bg-white/90 text-sky-700 border border-sky-200/80 shadow-2xs dark:bg-sky-400/20 dark:text-sky-200 dark:border-sky-400/30"
+                            : "bg-slate-200/70 text-slate-600 border border-transparent dark:bg-white/[0.07] dark:text-[#9c9c9d]"
+                        }`}
+                      >
                         {tab.shortcut}
                       </kbd>
                     </button>
@@ -775,7 +775,7 @@ export function MetaCleanStudio() {
           id="exif-engine"
           className="mx-auto mt-24 max-w-4xl scroll-mt-24"
         >
-          <div className="text-center mb-8">
+          <div className="text-center mb-10">
             <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-sky-600 dark:text-sky-400">
               EXIF Engine Pipeline
             </p>
@@ -784,11 +784,12 @@ export function MetaCleanStudio() {
             </h2>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <article className="rounded-xl border border-[#e2e8f0] dark:border-white/10 bg-white/80 dark:bg-[rgba(12,16,23,0.72)] p-5 backdrop-blur-xl">
-              <div className="flex items-center justify-between mb-3">
-                <span className="font-mono text-[11px] text-sky-600 dark:text-sky-400">
-                  STAGE 01
+          <div className="relative flex flex-col md:flex-row items-stretch gap-4 md:gap-0">
+            {/* Stage 01 */}
+            <article className="flex-1 rounded-xl border border-[#e2e8f0] dark:border-white/10 bg-white/85 dark:bg-[rgba(12,16,23,0.74)] p-5 backdrop-blur-xl">
+              <div className="flex items-center justify-between mb-3.5">
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-sky-200 dark:border-sky-400/30 bg-sky-50 dark:bg-sky-400/12 px-2 py-0.5 font-mono text-[10px] font-medium text-sky-700 dark:text-sky-300">
+                  STEP 01
                 </span>
                 <Layers className="h-4 w-4 text-sky-600 dark:text-sky-400" />
               </div>
@@ -802,10 +803,23 @@ export function MetaCleanStudio() {
               </p>
             </article>
 
-            <article className="rounded-xl border border-[#e2e8f0] dark:border-white/10 bg-white/80 dark:bg-[rgba(12,16,23,0.72)] p-5 backdrop-blur-xl">
-              <div className="flex items-center justify-between mb-3">
-                <span className="font-mono text-[11px] text-sky-600 dark:text-sky-400">
-                  STAGE 02
+            {/* Connector 01 -> 02 */}
+            <div
+              aria-hidden="true"
+              className="hidden md:flex items-center justify-center px-1.5 shrink-0"
+            >
+              <div className="w-3 border-t border-dashed border-sky-300 dark:border-sky-400/40" />
+              <span className="flex h-6 w-6 items-center justify-center rounded-full border border-sky-200 dark:border-sky-400/30 bg-white/90 dark:bg-[#0b1018] text-sky-600 dark:text-sky-400">
+                <ChevronRight className="h-3.5 w-3.5" />
+              </span>
+              <div className="w-3 border-t border-dashed border-sky-300 dark:border-sky-400/40" />
+            </div>
+
+            {/* Stage 02 */}
+            <article className="flex-1 rounded-xl border border-[#e2e8f0] dark:border-white/10 bg-white/85 dark:bg-[rgba(12,16,23,0.74)] p-5 backdrop-blur-xl">
+              <div className="flex items-center justify-between mb-3.5">
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-sky-200 dark:border-sky-400/30 bg-sky-50 dark:bg-sky-400/12 px-2 py-0.5 font-mono text-[10px] font-medium text-sky-700 dark:text-sky-300">
+                  STEP 02
                 </span>
                 <Cpu className="h-4 w-4 text-sky-600 dark:text-sky-400" />
               </div>
@@ -819,10 +833,23 @@ export function MetaCleanStudio() {
               </p>
             </article>
 
-            <article className="rounded-xl border border-[#e2e8f0] dark:border-white/10 bg-white/80 dark:bg-[rgba(12,16,23,0.72)] p-5 backdrop-blur-xl">
-              <div className="flex items-center justify-between mb-3">
-                <span className="font-mono text-[11px] text-sky-600 dark:text-sky-400">
-                  STAGE 03
+            {/* Connector 02 -> 03 */}
+            <div
+              aria-hidden="true"
+              className="hidden md:flex items-center justify-center px-1.5 shrink-0"
+            >
+              <div className="w-3 border-t border-dashed border-sky-300 dark:border-sky-400/40" />
+              <span className="flex h-6 w-6 items-center justify-center rounded-full border border-sky-200 dark:border-sky-400/30 bg-white/90 dark:bg-[#0b1018] text-sky-600 dark:text-sky-400">
+                <ChevronRight className="h-3.5 w-3.5" />
+              </span>
+              <div className="w-3 border-t border-dashed border-sky-300 dark:border-sky-400/40" />
+            </div>
+
+            {/* Stage 03 */}
+            <article className="flex-1 rounded-xl border border-[#e2e8f0] dark:border-white/10 bg-white/85 dark:bg-[rgba(12,16,23,0.74)] p-5 backdrop-blur-xl">
+              <div className="flex items-center justify-between mb-3.5">
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-sky-200 dark:border-sky-400/30 bg-sky-50 dark:bg-sky-400/12 px-2 py-0.5 font-mono text-[10px] font-medium text-sky-700 dark:text-sky-300">
+                  STEP 03
                 </span>
                 <ShieldCheck className="h-4 w-4 text-sky-600 dark:text-sky-400" />
               </div>
@@ -863,8 +890,17 @@ export function MetaCleanStudio() {
         {/* Below-the-Fold Section 2: #features */}
         <section
           id="features"
-          className="mx-auto mt-20 max-w-4xl scroll-mt-24"
+          className="mx-auto mt-20 pt-16 max-w-4xl scroll-mt-24 border-t border-slate-200/70 dark:border-white/[0.07]"
         >
+          <div className="text-center mb-10">
+            <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-sky-600 dark:text-sky-400">
+              Built for Creators
+            </p>
+            <h2 className="mt-2 text-2xl sm:text-3xl font-semibold tracking-tight text-[#0f172a] dark:text-white">
+              Fast, private, and Windows-native.
+            </h2>
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="rounded-xl border border-[#e2e8f0] dark:border-white/10 bg-white/75 dark:bg-[rgba(12,16,23,0.68)] p-5 backdrop-blur-xl">
               <ShieldCheck className="h-4 w-4 text-sky-600 dark:text-sky-400 mb-3" />
@@ -916,22 +952,22 @@ export function MetaCleanStudio() {
         </section>
       </main>
 
-      {/* Minimal Footer */}
-      <footer className="relative z-10 border-t border-[#e2e8f0] dark:border-white/[0.08] py-6 text-center text-[11px] font-mono text-[#64748b] dark:text-[#9c9c9d]">
-        MetaClean Studio &mdash; Zero-retention AI metadata stripper &amp;
-        Windows-native EXIF engine.
+      {/* Clean Centered Static Footer Bar (Zero Overlap) */}
+      <footer className="relative z-10 border-t border-slate-200/80 dark:border-white/[0.08] py-7 px-4 text-center">
+        <div className="mx-auto flex max-w-4xl flex-col items-center gap-2">
+          <div className="inline-flex items-center gap-2 rounded-full border border-slate-200/90 dark:border-white/10 bg-white/80 dark:bg-white/[0.03] px-3.5 py-1 backdrop-blur-md">
+            <span className="h-1.5 w-1.5 rounded-full bg-sky-500 dark:bg-sky-400" />
+            <span className="text-[11px] font-mono text-[#475569] dark:text-sky-200/90">
+              100% AI Trace Strip &middot; Sharp + Gemini 2.5 &middot; Stateless
+              In-Memory Processing
+            </span>
+          </div>
+          <p className="text-[11px] font-mono text-[#64748b] dark:text-[#9c9c9d]">
+            MetaClean Studio &mdash; Zero-retention AI metadata stripper &amp;
+            Windows-native EXIF engine.
+          </p>
+        </div>
       </footer>
-
-      {/* Floating Corner Trust Badge (Desktop Only) */}
-      <div
-        aria-label="Pipeline trust status"
-        className="pointer-events-none fixed bottom-4 right-4 z-20 hidden xl:flex items-center gap-2 rounded-full border border-[#e2e8f0] dark:border-white/12 bg-white/85 dark:bg-[rgba(12,16,23,0.82)] px-3.5 py-1.5 backdrop-blur-xl shadow-[0_8px_24px_rgba(2,132,199,0.14)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.55)]"
-      >
-        <span className="h-1.5 w-1.5 rounded-full bg-sky-500 dark:bg-sky-400" />
-        <span className="text-[11px] font-mono text-[#475569] dark:text-sky-200/90">
-          100% AI Trace Strip &middot; Sharp + Gemini 2.5
-        </span>
-      </div>
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>
