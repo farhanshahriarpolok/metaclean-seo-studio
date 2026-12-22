@@ -19,6 +19,8 @@ import {
 import { formatFileSize } from "@/lib/inspectImage";
 import { detectVideoContainer, formatDuration } from "@/lib/videoClean";
 import {
+  MAX_BATCH_IMAGES,
+  MAX_BATCH_VIDEOS,
   MAX_FILE_SIZE_BYTES,
   MAX_VIDEO_FILE_SIZE_BYTES,
   type MediaMode,
@@ -28,9 +30,10 @@ import {
 interface UploadInspectionPanelProps {
   mediaMode: MediaMode;
   image: UploadedMediaInfo | null;
+  batchCount: number;
   isInspecting: boolean;
   onTriggerFilePicker: () => void;
-  onFileSelected: (file: File) => void;
+  onFilesSelected: (files: File[]) => void;
   onClearImage: () => void;
   onProceedToEdit: () => void;
 }
@@ -38,9 +41,10 @@ interface UploadInspectionPanelProps {
 export function UploadInspectionPanel({
   mediaMode,
   image: media,
+  batchCount,
   isInspecting,
   onTriggerFilePicker,
-  onFileSelected,
+  onFilesSelected,
   onClearImage,
   onProceedToEdit,
 }: UploadInspectionPanelProps) {
@@ -50,7 +54,7 @@ export function UploadInspectionPanel({
     e.preventDefault();
     setIsDragging(false);
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      onFileSelected(e.dataTransfer.files[0]);
+      onFilesSelected(Array.from(e.dataTransfer.files));
     }
   };
 
@@ -94,16 +98,16 @@ export function UploadInspectionPanel({
         </div>
         <p className="text-sm font-medium text-[#0f172a] dark:text-white">
           {isVideoMode
-            ? "Drop your AI-generated video here, or "
-            : "Drop your AI-generated image or video here, or "}
+            ? "Drop one or more AI-generated videos here, or "
+            : "Drop one or more AI-generated images or videos here, or "}
           <span className="text-sky-600 dark:text-sky-300 underline underline-offset-4">
             browse files
           </span>
         </p>
         <p className="mt-1.5 text-xs text-[#475569] dark:text-[#9c9c9d] max-w-md">
           {isVideoMode
-            ? "Scrubs MP4/MOV udta, meta, XMP, C2PA, and WebM Tags/Encoder atoms from Sora, Runway, Kling, Veo, Pika & Luma exports."
-            : "Inspects & strips EXIF, XMP, IPTC, C2PA, and AI container atoms from Gemini, ChatGPT, Midjourney, Sora & Runway exports."}
+            ? `Up to ${MAX_BATCH_VIDEOS} videos per batch — scrubs MP4/MOV udta, meta, XMP, C2PA, and WebM Tags/Encoder atoms.`
+            : `Single file or batch (up to ${MAX_BATCH_IMAGES} images / ${MAX_BATCH_VIDEOS} videos) — strips EXIF, XMP, IPTC, C2PA & container atoms.`}
         </p>
         <div className="mt-5 flex flex-wrap items-center justify-center gap-2 text-[11px] font-mono text-[#475569] dark:text-[#9c9c9d]">
           {isVideoMode ? (
@@ -200,7 +204,7 @@ export function UploadInspectionPanel({
                 className="inline-flex items-center gap-1.5 rounded-lg border border-[#e2e8f0] dark:border-white/12 bg-white dark:bg-white/[0.05] px-2.5 py-1.5 text-xs font-medium text-[#0f172a] dark:text-white hover:border-sky-300 dark:hover:border-sky-400/40 hover:bg-sky-50 dark:hover:bg-sky-400/12 transition-colors cursor-pointer"
               >
                 <RefreshCw className="h-3 w-3" />
-                Replace
+                {batchCount > 1 ? "Add More" : "Add / Replace"}
               </button>
               <button
                 type="button"

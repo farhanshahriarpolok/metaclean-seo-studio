@@ -11,6 +11,7 @@ import {
   FileEdit,
   ArrowLeft,
   ArrowRight,
+  CopyCheck,
 } from "lucide-react";
 import {
   PLATFORM_PRESETS,
@@ -22,12 +23,16 @@ import {
 interface MetadataEditorPanelProps {
   mediaMode: MediaMode;
   hasImage: boolean;
+  batchCount: number;
   preset: PlatformPreset;
   onPresetChange: (preset: PlatformPreset) => void;
   metadata: SeoMetadata;
   onMetadataChange: (updater: (prev: SeoMetadata) => SeoMetadata) => void;
   isGenerating: boolean;
+  batchAiProgress: { current: number; total: number } | null;
   onGenerateWithAi: () => void;
+  onGenerateAllWithAi: () => void;
+  onApplyAuthorRatingToAll: () => void;
   onBackToUpload: () => void;
   onProceedToExport: () => void;
 }
@@ -35,12 +40,16 @@ interface MetadataEditorPanelProps {
 export function MetadataEditorPanel({
   mediaMode,
   hasImage,
+  batchCount,
   preset,
   onPresetChange,
   metadata,
   onMetadataChange,
   isGenerating,
+  batchAiProgress,
   onGenerateWithAi,
+  onGenerateAllWithAi,
+  onApplyAuthorRatingToAll,
   onBackToUpload,
   onProceedToExport,
 }: MetadataEditorPanelProps) {
@@ -116,28 +125,98 @@ export function MetadataEditorPanel({
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={onGenerateWithAi}
-          disabled={!hasImage || isGenerating}
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-sky-600 dark:bg-sky-400 px-4 py-2.5 text-xs font-semibold text-white dark:text-[#07080a] hover:bg-sky-700 dark:hover:bg-sky-300 disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0"
-        >
-          {isGenerating ? (
-            <>
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              Analyzing with Gemini...
-            </>
-          ) : (
-            <>
-              <Sparkles className="h-3.5 w-3.5" />
-              Auto-Generate with AI
-              <kbd className="ml-1 rounded bg-white/20 dark:bg-black/20 px-1.5 py-0.5 text-[10px] font-mono">
-                Ctrl+G
-              </kbd>
-            </>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={onGenerateWithAi}
+            disabled={!hasImage || isGenerating || Boolean(batchAiProgress)}
+            className="inline-flex items-center justify-center gap-2 rounded-lg bg-sky-600 dark:bg-sky-400 px-3.5 py-2 text-xs font-semibold text-white dark:text-[#07080a] hover:bg-sky-700 dark:hover:bg-sky-300 disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0"
+          >
+            {isGenerating && !batchAiProgress ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                Analyzing...
+              </>
+            ) : (
+              <>
+                <Sparkles className="h-3.5 w-3.5" />
+                {batchCount > 1 ? "AI Selected" : "Auto-Generate with AI"}
+                <kbd className="ml-0.5 rounded bg-white/20 dark:bg-black/20 px-1.5 py-0.5 text-[10px] font-mono">
+                  Ctrl+G
+                </kbd>
+              </>
+            )}
+          </button>
+
+          {batchCount > 1 && (
+            <button
+              type="button"
+              onClick={onGenerateAllWithAi}
+              disabled={!hasImage || isGenerating || Boolean(batchAiProgress)}
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-sky-300 dark:border-sky-400/40 bg-white dark:bg-sky-400/15 px-3.5 py-2 text-xs font-semibold text-sky-700 dark:text-sky-200 hover:bg-sky-50 dark:hover:bg-sky-400/25 disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0"
+            >
+              {batchAiProgress ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Generating SEO {batchAiProgress.current} /{" "}
+                  {batchAiProgress.total}...
+                </>
+              ) : (
+                <>
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Auto-Generate All ({batchCount})
+                </>
+              )}
+            </button>
           )}
-        </button>
+        </div>
       </div>
+
+      {/* Batch AI Progress Bar */}
+      {batchAiProgress && (
+        <div className="rounded-xl border border-sky-200 dark:border-sky-400/30 bg-sky-50/80 dark:bg-sky-400/[0.08] px-3.5 py-2.5 space-y-1.5">
+          <div className="flex items-center justify-between text-[11px] font-mono text-sky-800 dark:text-sky-200">
+            <span>
+              Generating SEO {batchAiProgress.current} /{" "}
+              {batchAiProgress.total}...
+            </span>
+            <span>
+              {Math.round(
+                (batchAiProgress.current / batchAiProgress.total) * 100
+              )}
+              %
+            </span>
+          </div>
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-sky-200/70 dark:bg-white/10">
+            <div
+              className="h-full rounded-full bg-sky-600 dark:bg-sky-400 transition-all duration-300"
+              style={{
+                width: `${Math.round(
+                  (batchAiProgress.current / batchAiProgress.total) * 100
+                )}%`,
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Quick Batch Apply Bar */}
+      {batchCount > 1 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#e2e8f0] dark:border-white/10 bg-[#f8fafc]/80 dark:bg-white/[0.02] px-3.5 py-2">
+          <span className="text-[11px] text-[#475569] dark:text-[#9c9c9d]">
+            Editing selected item &mdash; apply your brand author &amp; rating
+            across all {batchCount} queued files:
+          </span>
+          <button
+            type="button"
+            onClick={onApplyAuthorRatingToAll}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 dark:border-sky-400/30 bg-sky-50 dark:bg-sky-400/12 px-2.5 py-1 text-[11px] font-medium text-sky-700 dark:text-sky-200 hover:bg-sky-100 dark:hover:bg-sky-400/20 transition-colors cursor-pointer"
+          >
+            <CopyCheck className="h-3.5 w-3.5" />
+            Apply Author &amp; Rating to All
+          </button>
+        </div>
+      )}
 
       {/* Full Manual SEO Metadata Editor */}
       <div className="space-y-3.5">

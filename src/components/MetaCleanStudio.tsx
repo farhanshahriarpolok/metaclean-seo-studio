@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Search,
   Loader2,
@@ -16,6 +16,8 @@ import {
   Layers,
   Image as ImageIcon,
   Film,
+  Archive,
+  FileCheck2,
 } from "lucide-react";
 import { formatFileSize, inspectImageMetadata } from "@/lib/inspectImage";
 import {
@@ -27,12 +29,21 @@ import {
   sanitizeVideoFilename,
 } from "@/lib/videoClean";
 import {
+  createBatchZipBlob,
+  deduplicateBatchFilenames,
+  formatBatchZipFilename,
+  runWithConcurrency,
+} from "@/lib/batchExport";
+import {
   ALLOWED_MIME_TYPES,
   ALLOWED_VIDEO_MIME_TYPES,
   DEFAULT_SEO_METADATA,
   DEFAULT_VIDEO_SEO_METADATA,
+  MAX_BATCH_IMAGES,
+  MAX_BATCH_VIDEOS,
   MAX_FILE_SIZE_BYTES,
   MAX_VIDEO_FILE_SIZE_BYTES,
+  type BatchItem,
   type MediaMode,
   type PlatformPreset,
   type SeoMetadata,
@@ -43,6 +54,7 @@ import {
 import { AuroraBackground } from "./AuroraBackground";
 import { ThemeToggle } from "./ThemeToggle";
 import { ToastContainer } from "./ToastContainer";
+import { BatchQueueStrip } from "./BatchQueueStrip";
 import { UploadInspectionPanel } from "./UploadInspectionPanel";
 import { MetadataEditorPanel } from "./MetadataEditorPanel";
 import { WindowsDetailsPreview } from "./WindowsDetailsPreview";
@@ -83,21 +95,80 @@ function isImageFile(file: File): boolean {
   );
 }
 
+function makeItemId(): string {
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
 export function MetaCleanStudio() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const keywordInputRef = useRef<HTMLInputElement | null>(null);
   const studioSectionRef = useRef<HTMLElement | null>(null);
+  const itemsRef = useRef<BatchItem[]>([]);
 
   const [mediaMode, setMediaMode] = useState<MediaMode>("image");
   const [activeStep, setActiveStep] = useState<StudioStep>(1);
-  const [media, setMedia] = useState<UploadedMediaInfo | null>(null);
+  const [items, setItems] = useState<BatchItem[]>([]);
+  const [activeItemId, setActiveItemId] = useState<string | null>(null);
   const [isInspecting, setIsInspecting] = useState(false);
   const [keyword, setKeyword] = useState("");
   const [preset, setPreset] = useState<PlatformPreset>("general-seo");
-  const [metadata, setMetadata] = useState<SeoMetadata>(DEFAULT_SEO_METADATA);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [batchAiProgress, setBatchAiProgress] = useState<{
+    current: number;
+    total: number;
+  } | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [batchExportProgress, setBatchExportProgress] = useState<{
+    current: number;
+    total: number;
+  } | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  useEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
+
+  // Revoke all remaining object URLs on unmount
+  useEffect(() => {
+    return () => {
+      for (const item of itemsRef.current) {
+        URL.revokeObjectURL(item.previewUrl);
+      }
+    };
+  }, []);
+
+  const activeItem = useMemo(() => {
+    if (items.length === 0) return null;
+    return items.find((i) => i.id === activeItemId) ?? items[0];
+  }, [items, activeItemId]);
+
+  const activeMediaInfo: UploadedMediaInfo | null = useMemo(() => {
+    if (!activeItem) return null;
+    return {
+      kind: activeItem.mediaType,
+      file: activeItem.file,
+      previewUrl: activeItem.previewUrl,
+      name: activeItem.name,
+      size: activeItem.size,
+      type: activeItem.type,
+      width: activeItem.width,
+      height: activeItem.height,
+      durationSeconds: activeItem.durationSeconds,
+      inspection: activeItem.inspection,
+    };
+  }, [activeItem]);
+
+  const activeMetadata: SeoMetadata = useMemo(() => {
+    if (activeItem) return activeItem.metadata;
+    return mediaMode === "video"
+      ? DEFAULT_VIDEO_SEO_METADATA
+      : DEFAULT_SEO_METADATA;
+  }, [activeItem, mediaMode]);
+
+  const deduplicatedMap = useMemo(
+    () => deduplicateBatchFilenames(items),
+    [items]
+  );
 
   const pushToast = useCallback(
     (variant: ToastVariant, title: string, description?: string) => {
@@ -113,15 +184,6 @@ export function MetaCleanStudio() {
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((item) => item.id !== id));
   }, []);
-
-  // Revoke object URL on unmount or media replacement
-  useEffect(() => {
-    return () => {
-      if (media?.previewUrl) {
-        URL.revokeObjectURL(media.previewUrl);
-      }
-    };
-  }, [media?.previewUrl]);
 
   const scrollToStudio = useCallback((focusKeyword = false) => {
     studioSectionRef.current?.scrollIntoView({
@@ -139,172 +201,219 @@ export function MetaCleanStudio() {
     fileInputRef.current?.click();
   }, []);
 
+  const updateActiveMetadata = useCallback(
+    (updater: (prev: SeoMetadata) => SeoMetadata) => {
+      if (!activeItem) return;
+      setItems((prev) =>
+        prev.map((item) =>
+          item.id === activeItem.id
+            ? { ...item, metadata: updater(item.metadata) }
+            : item
+        )
+      );
+    },
+    [activeItem]
+  );
+
   const handleModeSwitch = useCallback(
     (nextMode: MediaMode) => {
       if (nextMode === mediaMode) return;
       setMediaMode(nextMode);
-      setMedia((prev) => {
-        if (prev?.previewUrl) {
-          URL.revokeObjectURL(prev.previewUrl);
+      setItems((prev) => {
+        for (const item of prev) {
+          URL.revokeObjectURL(item.previewUrl);
         }
-        return null;
+        return [];
       });
-      setMetadata(
-        nextMode === "video" ? DEFAULT_VIDEO_SEO_METADATA : DEFAULT_SEO_METADATA
-      );
+      setActiveItemId(null);
       setActiveStep(1);
     },
     [mediaMode]
   );
 
-  const handleFileSelected = useCallback(
-    async (file: File) => {
-      const videoDetected = isVideoFile(file);
-      const imageDetected = isImageFile(file);
+  const handleFilesSelected = useCallback(
+    async (incomingFiles: File[]) => {
+      if (incomingFiles.length === 0) return;
 
-      if (!videoDetected && !imageDetected) {
-        pushToast(
-          "error",
-          "Unsupported file format",
-          "Upload PNG, JPG/JPEG, WEBP images or MP4, MOV, WEBM videos."
-        );
-        return;
-      }
+      const existingImages = itemsRef.current.filter(
+        (i) => i.mediaType === "image"
+      ).length;
+      const existingVideos = itemsRef.current.filter(
+        (i) => i.mediaType === "video"
+      ).length;
 
-      if (imageDetected && file.size > MAX_FILE_SIZE_BYTES) {
-        pushToast(
-          "error",
-          "Image exceeds 15MB limit",
-          "Please choose an image smaller than 15MB."
-        );
-        return;
-      }
+      let addedImages = 0;
+      let addedVideos = 0;
+      const validFiles: Array<{ file: File; kind: MediaMode }> = [];
+      const skippedReasons: string[] = [];
 
-      if (videoDetected && file.size > MAX_VIDEO_FILE_SIZE_BYTES) {
-        pushToast(
-          "error",
-          "Video exceeds 200MB limit",
-          "Please choose a video smaller than 200MB."
-        );
-        return;
-      }
+      for (const file of incomingFiles) {
+        const videoDetected = isVideoFile(file);
+        const imageDetected = isImageFile(file);
 
-      const nextKind: MediaMode = videoDetected ? "video" : "image";
-      setMediaMode(nextKind);
-      setIsInspecting(true);
-      const previewUrl = URL.createObjectURL(file);
-
-      try {
-        if (videoDetected) {
-          const container = detectVideoContainer(file);
-          const [videoMeta, inspection] = await Promise.all([
-            new Promise<{ width: number; height: number; duration: number }>(
-              (resolve, reject) => {
-                const vid = document.createElement("video");
-                vid.preload = "metadata";
-                vid.muted = true;
-                vid.onloadedmetadata = () => {
-                  resolve({
-                    width: vid.videoWidth || 1920,
-                    height: vid.videoHeight || 1080,
-                    duration: vid.duration || 0,
-                  });
-                };
-                vid.onerror = () =>
-                  reject(new Error("Could not decode video metadata."));
-                vid.src = previewUrl;
-              }
-            ),
-            inspectVideoMetadata(file),
-          ]);
-
-          setMedia((prev) => {
-            if (prev?.previewUrl) {
-              URL.revokeObjectURL(prev.previewUrl);
-            }
-            return {
-              kind: "video",
-              file,
-              previewUrl,
-              name: file.name,
-              size: file.size,
-              type: file.type || `video/${container}`,
-              width: videoMeta.width,
-              height: videoMeta.height,
-              durationSeconds: videoMeta.duration,
-              inspection,
-            };
-          });
-
-          setMetadata((prev) => ({
-            ...prev,
-            filename: sanitizeVideoFilename(file.name, container),
-          }));
-
-          pushToast(
-            "info",
-            "Video loaded & inspected",
-            inspection.hasAnyMetadata
-              ? inspection.summary
-              : "Ready for container scrubbing or AI SEO metadata generation."
-          );
-        } else {
-          const [dimensions, inspection] = await Promise.all([
-            new Promise<{ width: number; height: number }>(
-              (resolve, reject) => {
-                const img = new window.Image();
-                img.onload = () =>
-                  resolve({
-                    width: img.naturalWidth,
-                    height: img.naturalHeight,
-                  });
-                img.onerror = () =>
-                  reject(new Error("Could not decode image dimensions."));
-                img.src = previewUrl;
-              }
-            ),
-            inspectImageMetadata(file),
-          ]);
-
-          setMedia((prev) => {
-            if (prev?.previewUrl) {
-              URL.revokeObjectURL(prev.previewUrl);
-            }
-            return {
-              kind: "image",
-              file,
-              previewUrl,
-              name: file.name,
-              size: file.size,
-              type: file.type,
-              width: dimensions.width,
-              height: dimensions.height,
-              inspection,
-            };
-          });
-
-          setMetadata((prev) => ({
-            ...prev,
-            filename: deriveFallbackFilename(file.name, ".jpg"),
-          }));
-
-          pushToast(
-            "info",
-            "Image loaded & inspected",
-            inspection.hasAnyMetadata
-              ? inspection.summary
-              : "Ready for AI SEO metadata generation or manual editing."
-          );
+        if (!videoDetected && !imageDetected) {
+          skippedReasons.push(`${file.name}: unsupported format`);
+          continue;
         }
 
-        scrollToStudio(false);
-      } catch (err) {
-        URL.revokeObjectURL(previewUrl);
+        if (imageDetected) {
+          if (file.size > MAX_FILE_SIZE_BYTES) {
+            skippedReasons.push(`${file.name}: exceeds 15MB image limit`);
+            continue;
+          }
+          if (existingImages + addedImages >= MAX_BATCH_IMAGES) {
+            skippedReasons.push(
+              `${file.name}: max ${MAX_BATCH_IMAGES} images per batch`
+            );
+            continue;
+          }
+          addedImages++;
+          validFiles.push({ file, kind: "image" });
+        } else {
+          if (file.size > MAX_VIDEO_FILE_SIZE_BYTES) {
+            skippedReasons.push(`${file.name}: exceeds 200MB video limit`);
+            continue;
+          }
+          if (existingVideos + addedVideos >= MAX_BATCH_VIDEOS) {
+            skippedReasons.push(
+              `${file.name}: max ${MAX_BATCH_VIDEOS} videos per batch`
+            );
+            continue;
+          }
+          addedVideos++;
+          validFiles.push({ file, kind: "video" });
+        }
+      }
+
+      if (skippedReasons.length > 0) {
         pushToast(
           "error",
-          "Failed to read media file",
-          err instanceof Error ? err.message : "The file may be corrupted."
+          `${skippedReasons.length} file(s) skipped`,
+          skippedReasons.slice(0, 2).join(" · ")
         );
+      }
+
+      if (validFiles.length === 0) return;
+
+      setIsInspecting(true);
+      const createdItems: BatchItem[] = [];
+
+      try {
+        for (const { file, kind } of validFiles) {
+          const previewUrl = URL.createObjectURL(file);
+          try {
+            if (kind === "video") {
+              const container = detectVideoContainer(file);
+              const [videoMeta, inspection] = await Promise.all([
+                new Promise<{
+                  width: number;
+                  height: number;
+                  duration: number;
+                }>((resolve, reject) => {
+                  const vid = document.createElement("video");
+                  vid.preload = "metadata";
+                  vid.muted = true;
+                  vid.onloadedmetadata = () => {
+                    resolve({
+                      width: vid.videoWidth || 1920,
+                      height: vid.videoHeight || 1080,
+                      duration: vid.duration || 0,
+                    });
+                  };
+                  vid.onerror = () =>
+                    reject(new Error(`Could not decode ${file.name}.`));
+                  vid.src = previewUrl;
+                }),
+                inspectVideoMetadata(file),
+              ]);
+
+              createdItems.push({
+                id: makeItemId(),
+                file,
+                mediaType: "video",
+                previewUrl,
+                name: file.name,
+                size: file.size,
+                type: file.type || `video/${container}`,
+                width: videoMeta.width,
+                height: videoMeta.height,
+                durationSeconds: videoMeta.duration,
+                inspection,
+                metadata: {
+                  ...DEFAULT_VIDEO_SEO_METADATA,
+                  filename: sanitizeVideoFilename(file.name, container),
+                },
+                status: "idle",
+              });
+            } else {
+              const [dimensions, inspection] = await Promise.all([
+                new Promise<{ width: number; height: number }>(
+                  (resolve, reject) => {
+                    const img = new window.Image();
+                    img.onload = () =>
+                      resolve({
+                        width: img.naturalWidth,
+                        height: img.naturalHeight,
+                      });
+                    img.onerror = () =>
+                      reject(new Error(`Could not decode ${file.name}.`));
+                    img.src = previewUrl;
+                  }
+                ),
+                inspectImageMetadata(file),
+              ]);
+
+              createdItems.push({
+                id: makeItemId(),
+                file,
+                mediaType: "image",
+                previewUrl,
+                name: file.name,
+                size: file.size,
+                type: file.type,
+                width: dimensions.width,
+                height: dimensions.height,
+                inspection,
+                metadata: {
+                  ...DEFAULT_SEO_METADATA,
+                  filename: deriveFallbackFilename(file.name, ".jpg"),
+                },
+                status: "idle",
+              });
+            }
+          } catch (err) {
+            URL.revokeObjectURL(previewUrl);
+            pushToast(
+              "error",
+              `Failed to read ${file.name}`,
+              err instanceof Error ? err.message : "The file may be corrupted."
+            );
+          }
+        }
+
+        if (createdItems.length > 0) {
+          const firstAdded = createdItems[0];
+          setMediaMode(firstAdded.mediaType);
+          setItems((prev) => [...prev, ...createdItems]);
+          setActiveItemId((prevId) => prevId ?? firstAdded.id);
+
+          if (createdItems.length === 1 && itemsRef.current.length === 0) {
+            pushToast(
+              "info",
+              `${firstAdded.mediaType === "video" ? "Video" : "Image"} loaded & inspected`,
+              firstAdded.inspection.hasAnyMetadata
+                ? firstAdded.inspection.summary
+                : "Ready for AI SEO metadata generation or manual editing."
+            );
+          } else {
+            pushToast(
+              "info",
+              `Added ${createdItems.length} file(s) to queue`,
+              "Use Auto-Generate All in Step 2 or export all as a ZIP in Step 3."
+            );
+          }
+          scrollToStudio(false);
+        }
       } finally {
         setIsInspecting(false);
       }
@@ -312,49 +421,55 @@ export function MetaCleanStudio() {
     [pushToast, scrollToStudio]
   );
 
-  const handleClearMedia = useCallback(() => {
-    setMedia((prev) => {
-      if (prev?.previewUrl) {
-        URL.revokeObjectURL(prev.previewUrl);
+  const handleRemoveItem = useCallback(
+    (idToRemove: string) => {
+      setItems((prev) => {
+        const target = prev.find((item) => item.id === idToRemove);
+        if (target) {
+          URL.revokeObjectURL(target.previewUrl);
+        }
+        const next = prev.filter((item) => item.id !== idToRemove);
+        if (activeItemId === idToRemove) {
+          setActiveItemId(next[0]?.id ?? null);
+        }
+        if (next.length === 0) {
+          setActiveStep(1);
+        }
+        return next;
+      });
+    },
+    [activeItemId]
+  );
+
+  const handleClearAll = useCallback(() => {
+    setItems((prev) => {
+      for (const item of prev) {
+        URL.revokeObjectURL(item.previewUrl);
       }
-      return null;
+      return [];
     });
-    setMetadata(
-      mediaMode === "video" ? DEFAULT_VIDEO_SEO_METADATA : DEFAULT_SEO_METADATA
-    );
+    setActiveItemId(null);
     setActiveStep(1);
-  }, [mediaMode]);
+  }, []);
 
-  const handleGenerateWithAi = useCallback(async () => {
-    if (!media) {
-      pushToast(
-        "error",
-        "Upload an image or video first",
-        "Press Ctrl+U or drop a file before running AI metadata generation."
-      );
-      setActiveStep(1);
-      return;
-    }
-
-    setActiveStep(2);
-    setIsGenerating(true);
-    try {
+  const generateSeoForItem = useCallback(
+    async (item: BatchItem): Promise<SeoMetadata> => {
       const formData = new FormData();
 
-      if (media.kind === "video") {
-        const keyframe = await extractVideoThumbnailJpeg(media.previewUrl);
-        const container = detectVideoContainer(media.file);
+      if (item.mediaType === "video") {
+        const keyframe = await extractVideoThumbnailJpeg(item.previewUrl);
+        const container = detectVideoContainer(item.file);
         formData.append("file", keyframe);
         formData.append("mediaType", "video");
         formData.append("targetExt", container);
       } else {
-        formData.append("file", media.file);
+        formData.append("file", item.file);
         formData.append("mediaType", "image");
       }
 
       formData.append("keyword", keyword);
       formData.append("preset", preset);
-      formData.append("author", metadata.author);
+      formData.append("author", item.metadata.author);
 
       const response = await fetch("/api/generate-metadata", {
         method: "POST",
@@ -367,80 +482,181 @@ export function MetaCleanStudio() {
       };
 
       if (!response.ok || !data.metadata) {
-        pushToast(
-          "error",
-          "AI Auto-Generation Unavailable",
+        throw new Error(
           data.error ||
             "Could not generate metadata. You can still edit all fields manually."
         );
-        return;
       }
 
-      setMetadata((prev) => ({
-        ...data.metadata!,
-        author: prev.author.trim() || data.metadata!.author,
-        rating: prev.rating || data.metadata!.rating || 5,
-      }));
+      return {
+        ...data.metadata,
+        author: item.metadata.author.trim() || data.metadata.author,
+        rating: item.metadata.rating || data.metadata.rating || 5,
+      };
+    },
+    [keyword, preset]
+  );
 
-      pushToast(
-        "success",
-        "SEO metadata generated",
-        `Populated title, subject, description, and ${data.metadata.tags.length} SEO tags.`
-      );
-    } catch (err) {
+  const handleGenerateActiveWithAi = useCallback(async () => {
+    if (!activeItem) {
       pushToast(
         "error",
-        "AI generation error",
-        err instanceof Error
-          ? err.message
-          : "Failed to reach /api/generate-metadata."
-      );
-    } finally {
-      setIsGenerating(false);
-    }
-  }, [media, keyword, preset, metadata.author, pushToast]);
-
-  const handleDownloadCleanMedia = useCallback(async () => {
-    if (!media) {
-      pushToast(
-        "error",
-        "No media selected",
-        "Press Ctrl+U or upload an image or video to clean and download."
+        "Upload an image or video first",
+        "Press Ctrl+U or drop a file before running AI metadata generation."
       );
       setActiveStep(1);
       return;
     }
 
-    setIsDownloading(true);
+    setActiveStep(2);
+    setIsGenerating(true);
+    setItems((prev) =>
+      prev.map((item) =>
+        item.id === activeItem.id
+          ? { ...item, status: "generating-ai", errorMessage: undefined }
+          : item
+      )
+    );
+
     try {
-      if (media.kind === "video") {
-        const { blob, filename, container } = await processVideoFile(
-          media.file,
-          metadata
+      const generated = await generateSeoForItem(activeItem);
+      setItems((prev) =>
+        prev.map((item) =>
+          item.id === activeItem.id
+            ? {
+                ...item,
+                metadata: generated,
+                status: "ai-ready",
+                errorMessage: undefined,
+              }
+            : item
+        )
+      );
+      pushToast(
+        "success",
+        "SEO metadata generated",
+        `Populated title, subject, description, and ${generated.tags.length} SEO tags.`
+      );
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "AI generation failed.";
+      setItems((prev) =>
+        prev.map((item) =>
+          item.id === activeItem.id
+            ? { ...item, status: "error", errorMessage: message }
+            : item
+        )
+      );
+      pushToast("error", "AI Auto-Generation Unavailable", message);
+    } finally {
+      setIsGenerating(false);
+    }
+  }, [activeItem, generateSeoForItem, pushToast]);
+
+  const handleGenerateAllWithAi = useCallback(async () => {
+    const queue = itemsRef.current;
+    if (queue.length === 0) return;
+
+    setActiveStep(2);
+    setIsGenerating(true);
+    setBatchAiProgress({ current: 0, total: queue.length });
+
+    let completed = 0;
+    let succeeded = 0;
+    let failed = 0;
+
+    try {
+      await runWithConcurrency(queue, 2, async (item) => {
+        setItems((prev) =>
+          prev.map((it) =>
+            it.id === item.id
+              ? { ...it, status: "generating-ai", errorMessage: undefined }
+              : it
+          )
         );
 
-        const downloadUrl = URL.createObjectURL(blob);
-        const anchor = document.createElement("a");
-        anchor.href = downloadUrl;
-        anchor.download = filename;
-        document.body.appendChild(anchor);
-        anchor.click();
-        anchor.remove();
-        window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 10_000);
+        try {
+          const generated = await generateSeoForItem(item);
+          succeeded++;
+          setItems((prev) =>
+            prev.map((it) =>
+              it.id === item.id
+                ? {
+                    ...it,
+                    metadata: generated,
+                    status: "ai-ready",
+                    errorMessage: undefined,
+                  }
+                : it
+            )
+          );
+        } catch (err) {
+          failed++;
+          const msg =
+            err instanceof Error ? err.message : "AI generation failed.";
+          setItems((prev) =>
+            prev.map((it) =>
+              it.id === item.id
+                ? { ...it, status: "error", errorMessage: msg }
+                : it
+            )
+          );
+        } finally {
+          completed++;
+          setBatchAiProgress({ current: completed, total: queue.length });
+        }
+      });
 
+      if (failed === 0) {
         pushToast(
           "success",
-          "Clean SEO video downloaded",
-          container === "webm"
-            ? `Saved as ${filename} with WebM Tags & Encoder metadata scrubbed.`
-            : `Saved as ${filename} with 100% stripped AI/camera atoms & clean SEO MP4 tags.`
+          `AI SEO generated for all ${succeeded} files`,
+          "Review any item in the queue strip or proceed to Step 3 to export."
         );
-        return;
+      } else {
+        pushToast(
+          "info",
+          `Batch AI finished (${succeeded} ready, ${failed} failed)`,
+          "Failed items are marked in the queue strip and can be edited manually."
+        );
+      }
+    } finally {
+      setIsGenerating(false);
+      setBatchAiProgress(null);
+    }
+  }, [generateSeoForItem, pushToast]);
+
+  const handleApplyAuthorRatingToAll = useCallback(() => {
+    if (!activeItem) return;
+    const { author, rating } = activeItem.metadata;
+    setItems((prev) =>
+      prev.map((item) => ({
+        ...item,
+        metadata: {
+          ...item.metadata,
+          author,
+          rating,
+        },
+      }))
+    );
+    pushToast(
+      "success",
+      "Applied to all queued files",
+      `Set Author "${author || "(empty)"}" and ${rating}-star rating across ${itemsRef.current.length} files.`
+    );
+  }, [activeItem, pushToast]);
+
+  const cleanSingleItemToBlob = useCallback(
+    async (
+      item: BatchItem
+    ): Promise<{ blob: Blob; filename: string; container?: string }> => {
+      if (item.mediaType === "video") {
+        return processVideoFile(item.file, item.metadata);
       }
 
       const formData = new FormData();
-      formData.append("file", media.file);
-      formData.append("metadata", JSON.stringify(metadata));
+      formData.append("file", item.file);
+      formData.append("metadata", JSON.stringify(item.metadata));
 
       const response = await fetch("/api/process-image", {
         method: "POST",
@@ -455,8 +671,7 @@ export function MetaCleanStudio() {
         } catch {
           // ignore JSON parse fallback
         }
-        pushToast("error", "Export failed", errorMessage);
-        return;
+        throw new Error(errorMessage);
       }
 
       const blob = await response.blob();
@@ -464,62 +679,206 @@ export function MetaCleanStudio() {
       const filenameMatch = disposition.match(/filename="([^"]+)"/i);
       const downloadName = filenameMatch?.[1] || "clean-seo-image.jpg";
 
-      const downloadUrl = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = downloadUrl;
-      anchor.download = downloadName;
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      URL.revokeObjectURL(downloadUrl);
+      return { blob, filename: downloadName };
+    },
+    []
+  );
+
+  const triggerBlobDownload = useCallback((blob: Blob, filename: string) => {
+    const downloadUrl = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = downloadUrl;
+    anchor.download = filename;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 10_000);
+  }, []);
+
+  const handleDownloadActiveOnly = useCallback(async () => {
+    if (!activeItem) {
+      pushToast(
+        "error",
+        "No media selected",
+        "Press Ctrl+U or upload an image or video to clean and download."
+      );
+      setActiveStep(1);
+      return;
+    }
+
+    setIsDownloading(true);
+    setItems((prev) =>
+      prev.map((it) =>
+        it.id === activeItem.id
+          ? { ...it, status: "cleaning", errorMessage: undefined }
+          : it
+      )
+    );
+
+    try {
+      const { blob, filename, container } =
+        await cleanSingleItemToBlob(activeItem);
+      triggerBlobDownload(blob, filename);
+
+      setItems((prev) =>
+        prev.map((it) =>
+          it.id === activeItem.id
+            ? { ...it, status: "done", errorMessage: undefined }
+            : it
+        )
+      );
 
       pushToast(
         "success",
-        "Clean SEO image downloaded",
-        `Saved as ${downloadName} with 100% stripped AI metadata & Windows-native EXIF.`
+        activeItem.mediaType === "video"
+          ? "Clean SEO video downloaded"
+          : "Clean SEO image downloaded",
+        activeItem.mediaType === "video"
+          ? container === "webm"
+            ? `Saved as ${filename} with WebM Tags & Encoder metadata scrubbed.`
+            : `Saved as ${filename} with 100% stripped AI/camera atoms & clean SEO MP4 tags.`
+          : `Saved as ${filename} with 100% stripped AI metadata & Windows-native EXIF.`
+      );
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Unexpected error exporting media.";
+      setItems((prev) =>
+        prev.map((it) =>
+          it.id === activeItem.id
+            ? { ...it, status: "error", errorMessage: msg }
+            : it
+        )
+      );
+      pushToast("error", "Export failed", msg);
+    } finally {
+      setIsDownloading(false);
+    }
+  }, [activeItem, cleanSingleItemToBlob, triggerBlobDownload, pushToast]);
+
+  const handleDownloadBatchZip = useCallback(async () => {
+    const queue = itemsRef.current;
+    if (queue.length === 0) return;
+
+    setIsDownloading(true);
+    setBatchExportProgress({ current: 0, total: queue.length });
+
+    const filenameMap = deduplicateBatchFilenames(queue);
+    const zipEntries: Array<{ filename: string; data: Blob }> = [];
+    let completed = 0;
+    let failed = 0;
+
+    try {
+      await runWithConcurrency(queue, 2, async (item) => {
+        setItems((prev) =>
+          prev.map((it) =>
+            it.id === item.id
+              ? { ...it, status: "cleaning", errorMessage: undefined }
+              : it
+          )
+        );
+
+        try {
+          const { blob } = await cleanSingleItemToBlob(item);
+          const uniqueName = filenameMap.get(item.id) ?? item.metadata.filename;
+          zipEntries.push({ filename: uniqueName, data: blob });
+
+          setItems((prev) =>
+            prev.map((it) =>
+              it.id === item.id
+                ? { ...it, status: "done", errorMessage: undefined }
+                : it
+            )
+          );
+        } catch (err) {
+          failed++;
+          const msg =
+            err instanceof Error ? err.message : "Failed to clean item.";
+          setItems((prev) =>
+            prev.map((it) =>
+              it.id === item.id
+                ? { ...it, status: "error", errorMessage: msg }
+                : it
+            )
+          );
+        } finally {
+          completed++;
+          setBatchExportProgress({ current: completed, total: queue.length });
+        }
+      });
+
+      if (zipEntries.length === 0) {
+        pushToast(
+          "error",
+          "Batch export failed",
+          "No files could be cleaned. Check item error indicators in the queue."
+        );
+        return;
+      }
+
+      const zipBlob = await createBatchZipBlob(zipEntries);
+      const zipName = formatBatchZipFilename();
+      triggerBlobDownload(zipBlob, zipName);
+
+      pushToast(
+        "success",
+        `Downloaded ${zipName}`,
+        failed === 0
+          ? `Bundled ${zipEntries.length} clean SEO files with deduplicated filenames.`
+          : `Bundled ${zipEntries.length} clean files (${failed} failed).`
       );
     } catch (err) {
       pushToast(
         "error",
-        "Download failed",
-        err instanceof Error ? err.message : "Unexpected error exporting media."
+        "ZIP packaging failed",
+        err instanceof Error ? err.message : "Could not create ZIP archive."
       );
     } finally {
       setIsDownloading(false);
+      setBatchExportProgress(null);
     }
-  }, [media, metadata, pushToast]);
+  }, [cleanSingleItemToBlob, triggerBlobDownload, pushToast]);
 
-  // Global Keyboard Shortcuts: Ctrl/Cmd + U, G, D
+  // Global Keyboard Shortcuts: Ctrl/Cmd + U, G (Shift+G for All), D
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
       const key = e.key.toLowerCase();
 
-      if (key === "u") {
+      if (key === "u" && !e.shiftKey) {
         e.preventDefault();
         triggerFilePicker();
       } else if (key === "g") {
         e.preventDefault();
-        if (media && !isGenerating) {
-          void handleGenerateWithAi();
-        } else if (!media) {
+        if (!activeItem) {
           pushToast(
             "info",
             "Upload media first",
-            "Press Ctrl+U to pick an image or video, then Ctrl+G to auto-generate SEO metadata."
+            "Press Ctrl+U to pick files, then Ctrl+G to auto-generate SEO metadata."
           );
+          return;
         }
-      } else if (key === "d") {
+        if (isGenerating || batchAiProgress) return;
+        if (e.shiftKey && itemsRef.current.length > 1) {
+          void handleGenerateAllWithAi();
+        } else {
+          void handleGenerateActiveWithAi();
+        }
+      } else if (key === "d" && !e.shiftKey) {
         e.preventDefault();
-        if (media && !isDownloading) {
-          setActiveStep(3);
-          void handleDownloadCleanMedia();
-        } else if (!media) {
+        if (!activeItem) {
           pushToast(
             "info",
             "No media loaded yet",
-            "Press Ctrl+U to upload an image or video before downloading."
+            "Press Ctrl+U to upload files before downloading."
           );
+          return;
+        }
+        if (isDownloading) return;
+        if (activeStep === 3 && itemsRef.current.length > 1) {
+          void handleDownloadBatchZip();
+        } else {
+          setActiveStep(3);
+          void handleDownloadActiveOnly();
         }
       }
     };
@@ -527,12 +886,16 @@ export function MetaCleanStudio() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
-    media,
+    activeItem,
+    activeStep,
     isGenerating,
+    batchAiProgress,
     isDownloading,
     triggerFilePicker,
-    handleGenerateWithAi,
-    handleDownloadCleanMedia,
+    handleGenerateActiveWithAi,
+    handleGenerateAllWithAi,
+    handleDownloadActiveOnly,
+    handleDownloadBatchZip,
     pushToast,
   ]);
 
@@ -547,16 +910,20 @@ export function MetaCleanStudio() {
   ];
 
   const activeVideoContainer =
-    media?.kind === "video" ? detectVideoContainer(media.file) : "mp4";
+    activeItem?.mediaType === "video"
+      ? detectVideoContainer(activeItem.file)
+      : "mp4";
+  const effectiveMode: MediaMode = activeItem?.mediaType ?? mediaMode;
 
   return (
-    <div className="relative min-h-screen flex flex-col">
+    <div className="relative flex-1 flex flex-col">
       <AuroraBackground />
 
-      {/* Shared Hidden File Input supporting both Images & Videos */}
+      {/* Shared Hidden Multi-File Input supporting both Images & Videos */}
       <input
         ref={fileInputRef}
         type="file"
+        multiple
         accept={[
           ...ALLOWED_MIME_TYPES,
           ...ALLOWED_VIDEO_MIME_TYPES,
@@ -566,9 +933,9 @@ export function MetaCleanStudio() {
         ].join(",")}
         className="hidden"
         onChange={(e) => {
-          const picked = e.target.files?.[0];
-          if (picked) {
-            void handleFileSelected(picked);
+          const picked = e.target.files ? Array.from(e.target.files) : [];
+          if (picked.length > 0) {
+            void handleFilesSelected(picked);
           }
           e.target.value = "";
         }}
@@ -673,7 +1040,7 @@ export function MetaCleanStudio() {
           <div className="inline-flex items-center gap-2 rounded-full border border-[#e2e8f0] dark:border-white/12 bg-white/80 dark:bg-white/[0.05] px-3.5 py-1 backdrop-blur-md">
             <span className="h-1.5 w-1.5 rounded-full bg-sky-500 dark:bg-sky-400" />
             <span className="text-[11px] font-mono text-[#475569] dark:text-sky-200/90">
-              v2.1 &middot; Image &amp; Video Metadata Stripper + Native SEO Tags
+              v2.2 &middot; Batch Image &amp; Video Cleaner + Native SEO Tags
             </span>
           </div>
 
@@ -687,8 +1054,8 @@ export function MetaCleanStudio() {
           {/* Subtitle */}
           <p className="mx-auto mt-5 max-w-[640px] text-[16px] sm:text-[18px] font-normal leading-relaxed tracking-[0.2px] text-[#475569] dark:text-[#9c9c9d]">
             Scrub hidden EXIF, XMP, IPTC, C2PA, and MP4/WebM container atoms
-            from AI-generated images and videos, craft SEO metadata with Gemini
-            Vision, and export clean files in seconds.
+            from single files or full batches, craft SEO metadata with Gemini
+            Vision, and export clean files or ZIP archives in seconds.
           </p>
 
           {/* Two Tactile Keycap-Raised Buttons */}
@@ -719,7 +1086,7 @@ export function MetaCleanStudio() {
                   strokeLinecap="round"
                 />
               </svg>
-              <span>Upload Image or Video</span>
+              <span>Upload Media</span>
             </button>
 
             <button
@@ -747,8 +1114,8 @@ export function MetaCleanStudio() {
 
           {/* GeistMono Spec Caption */}
           <p className="mt-4 text-[12px] font-mono text-[#64748b] dark:text-[#9c9c9d]">
-            PNG &middot; JPG &middot; WEBP (15MB) &amp; MP4 &middot; MOV &middot;
-            WEBM (200MB) &mdash; Native EXIF &amp; MP4 Atoms
+            PNG &middot; JPG &middot; WEBP (15MB, up to 20) &amp; MP4 &middot;
+            MOV &middot; WEBM (200MB, up to 5) &mdash; Batch ZIP Ready
           </p>
         </section>
 
@@ -849,34 +1216,44 @@ export function MetaCleanStudio() {
               </div>
             </div>
 
-            {/* Persistent Compact Active Media Strip on Steps 2 & 3 */}
-            {media && activeStep !== 1 && (
+            {/* Sleek Batch Queue Strip (Visible only when 2+ files are queued) */}
+            <BatchQueueStrip
+              items={items}
+              activeItemId={activeItem?.id ?? null}
+              onSelectItem={(id) => setActiveItemId(id)}
+              onRemoveItem={handleRemoveItem}
+              onAddMore={triggerFilePicker}
+              onClearAll={handleClearAll}
+            />
+
+            {/* Persistent Compact Active Media Strip on Steps 2 & 3 (when single file or to show active item) */}
+            {activeItem && activeStep !== 1 && items.length === 1 && (
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e2e8f0] dark:border-white/[0.08] bg-sky-50/50 dark:bg-sky-400/[0.05] px-4 py-2.5">
                 <div className="flex items-center gap-3 min-w-0">
-                  {media.kind === "video" ? (
+                  {activeItem.mediaType === "video" ? (
                     <div className="flex h-9 w-9 items-center justify-center rounded-md border border-sky-200 dark:border-sky-400/30 bg-sky-100 dark:bg-sky-400/15 text-sky-600 dark:text-sky-300 shrink-0">
                       <Film className="h-4 w-4" />
                     </div>
                   ) : (
                     /* eslint-disable-next-line @next/next/no-img-element */
                     <img
-                      src={media.previewUrl}
-                      alt={media.name}
+                      src={activeItem.previewUrl}
+                      alt={activeItem.name}
                       className="h-9 w-9 rounded-md border border-[#e2e8f0] dark:border-white/15 object-cover shrink-0 bg-black/20"
                     />
                   )}
                   <div className="min-w-0">
                     <p className="text-xs font-mono font-medium text-[#0f172a] dark:text-white truncate">
-                      {media.name}
+                      {activeItem.name}
                     </p>
                     <p className="text-[11px] font-mono text-[#64748b] dark:text-[#9c9c9d] truncate">
-                      {media.width}&times;{media.height}
-                      {media.kind === "video"
-                        ? ` · ${formatDuration(media.durationSeconds)}`
+                      {activeItem.width}&times;{activeItem.height}
+                      {activeItem.mediaType === "video"
+                        ? ` · ${formatDuration(activeItem.durationSeconds)}`
                         : ""}{" "}
-                      &middot; {formatFileSize(media.size)} &middot;{" "}
-                      {media.inspection.hasAnyMetadata
-                        ? `${media.inspection.detectedTypes.length || 1} metadata group(s) detected`
+                      &middot; {formatFileSize(activeItem.size)} &middot;{" "}
+                      {activeItem.inspection.hasAnyMetadata
+                        ? `${activeItem.inspection.detectedTypes.length || 1} metadata group(s) detected`
                         : "Clean headers"}
                     </p>
                   </div>
@@ -888,11 +1265,11 @@ export function MetaCleanStudio() {
                     className="inline-flex items-center gap-1 rounded-md border border-[#e2e8f0] dark:border-white/12 bg-white dark:bg-white/[0.05] px-2 py-1 text-[11px] font-medium text-[#0f172a] dark:text-white hover:border-sky-300 dark:hover:border-sky-400/40 transition-colors cursor-pointer"
                   >
                     <RefreshCw className="h-3 w-3" />
-                    Replace
+                    Add / Replace
                   </button>
                   <button
                     type="button"
-                    onClick={handleClearMedia}
+                    onClick={handleClearAll}
                     aria-label="Clear active media"
                     className="inline-flex items-center justify-center rounded-md border border-[#e2e8f0] dark:border-white/12 bg-white dark:bg-white/[0.05] p-1 text-[#475569] dark:text-[#9c9c9d] hover:text-[#0f172a] dark:hover:text-white transition-colors cursor-pointer"
                   >
@@ -907,25 +1284,34 @@ export function MetaCleanStudio() {
               {activeStep === 1 && (
                 <UploadInspectionPanel
                   mediaMode={mediaMode}
-                  image={media}
+                  image={activeMediaInfo}
+                  batchCount={items.length}
                   isInspecting={isInspecting}
                   onTriggerFilePicker={triggerFilePicker}
-                  onFileSelected={(file) => void handleFileSelected(file)}
-                  onClearImage={handleClearMedia}
+                  onFilesSelected={(files) => void handleFilesSelected(files)}
+                  onClearImage={() =>
+                    activeItem
+                      ? handleRemoveItem(activeItem.id)
+                      : handleClearAll()
+                  }
                   onProceedToEdit={() => setActiveStep(2)}
                 />
               )}
 
               {activeStep === 2 && (
                 <MetadataEditorPanel
-                  mediaMode={mediaMode}
-                  hasImage={Boolean(media)}
+                  mediaMode={effectiveMode}
+                  hasImage={Boolean(activeItem)}
+                  batchCount={items.length}
                   preset={preset}
                   onPresetChange={setPreset}
-                  metadata={metadata}
-                  onMetadataChange={setMetadata}
+                  metadata={activeMetadata}
+                  onMetadataChange={updateActiveMetadata}
                   isGenerating={isGenerating}
-                  onGenerateWithAi={() => void handleGenerateWithAi()}
+                  batchAiProgress={batchAiProgress}
+                  onGenerateWithAi={() => void handleGenerateActiveWithAi()}
+                  onGenerateAllWithAi={() => void handleGenerateAllWithAi()}
+                  onApplyAuthorRatingToAll={handleApplyAuthorRatingToAll}
                   onBackToUpload={() => setActiveStep(1)}
                   onProceedToExport={() => setActiveStep(3)}
                 />
@@ -933,9 +1319,85 @@ export function MetaCleanStudio() {
 
               {activeStep === 3 && (
                 <div className="space-y-4">
+                  {/* Batch Export Summary Card when 2+ files are queued */}
+                  {items.length > 1 && (
+                    <section className="rounded-xl border border-sky-200 dark:border-sky-400/30 bg-sky-50/60 dark:bg-sky-400/[0.06] p-4 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Archive className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+                          <h3 className="text-xs font-semibold text-[#0f172a] dark:text-white">
+                            Batch Export Summary ({items.length} files)
+                          </h3>
+                        </div>
+                        <span className="text-[11px] font-mono text-sky-700 dark:text-sky-300">
+                          Client-side ZIP &middot; STORE (Instant)
+                        </span>
+                      </div>
+
+                      <div className="max-h-36 overflow-y-auto rounded-lg border border-[#e2e8f0] dark:border-white/10 bg-white/80 dark:bg-black/30 divide-y divide-[#e2e8f0] dark:divide-white/[0.06]">
+                        {items.map((item) => {
+                          const outName =
+                            deduplicatedMap.get(item.id) ??
+                            item.metadata.filename;
+                          return (
+                            <div
+                              key={item.id}
+                              onClick={() => setActiveItemId(item.id)}
+                              className={`flex items-center justify-between gap-3 px-3 py-1.5 text-[11px] cursor-pointer transition-colors ${
+                                item.id === activeItem?.id
+                                  ? "bg-sky-50/90 dark:bg-sky-400/10"
+                                  : "hover:bg-slate-50 dark:hover:bg-white/[0.03]"
+                              }`}
+                            >
+                              <span className="truncate text-[#475569] dark:text-[#9c9c9d]">
+                                {item.name}
+                              </span>
+                              <span className="inline-flex items-center gap-1.5 font-mono text-sky-700 dark:text-sky-300 shrink-0">
+                                <FileCheck2 className="h-3 w-3" />
+                                {outName}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {batchExportProgress && (
+                        <div className="space-y-1.5 pt-1">
+                          <div className="flex items-center justify-between text-[11px] font-mono text-sky-800 dark:text-sky-200">
+                            <span>
+                              Cleaning &amp; Packaging{" "}
+                              {batchExportProgress.current} /{" "}
+                              {batchExportProgress.total}...
+                            </span>
+                            <span>
+                              {Math.round(
+                                (batchExportProgress.current /
+                                  batchExportProgress.total) *
+                                  100
+                              )}
+                              %
+                            </span>
+                          </div>
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-sky-200/70 dark:bg-white/10">
+                            <div
+                              className="h-full rounded-full bg-sky-600 dark:bg-sky-400 transition-all duration-300"
+                              style={{
+                                width: `${Math.round(
+                                  (batchExportProgress.current /
+                                    batchExportProgress.total) *
+                                    100
+                                )}%`,
+                              }}
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </section>
+                  )}
+
                   <WindowsDetailsPreview
-                    metadata={metadata}
-                    mediaMode={mediaMode}
+                    metadata={activeMetadata}
+                    mediaMode={effectiveMode}
                     videoContainer={activeVideoContainer}
                   />
 
@@ -949,33 +1411,64 @@ export function MetaCleanStudio() {
                       Back to Editor
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={() => void handleDownloadCleanMedia()}
-                      disabled={!media || isDownloading}
-                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-sky-600 dark:bg-sky-400 px-5 py-3 text-sm font-semibold text-white dark:text-[#07080a] hover:bg-sky-700 dark:hover:bg-sky-300 disabled:opacity-45 disabled:cursor-not-allowed shadow-[0_8px_24px_rgba(56,189,248,0.28)] transition-all cursor-pointer"
-                    >
-                      {isDownloading ? (
-                        <>
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                          {media?.kind === "video"
-                            ? "Scrubbing Video Atoms & Exporting..."
-                            : "Stripping Metadata & Injecting Windows EXIF..."}
-                        </>
-                      ) : (
-                        <>
-                          <Download className="h-4 w-4" />
-                          <span>
-                            {media?.kind === "video" || mediaMode === "video"
-                              ? "Download Clean SEO Video"
-                              : "Download Clean SEO Image"}
-                          </span>
-                          <kbd className="ml-1 rounded bg-white/20 dark:bg-black/20 px-1.5 py-0.5 text-[10px] font-mono">
-                            Ctrl+D
-                          </kbd>
-                        </>
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                      {items.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => void handleDownloadActiveOnly()}
+                          disabled={!activeItem || isDownloading}
+                          className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#e2e8f0] dark:border-white/15 bg-white dark:bg-white/[0.05] px-4 py-2.5 text-xs font-semibold text-[#0f172a] dark:text-white hover:border-sky-300 dark:hover:border-sky-400/40 disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          <span>Download Selected Only</span>
+                        </button>
                       )}
-                    </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          items.length > 1
+                            ? void handleDownloadBatchZip()
+                            : void handleDownloadActiveOnly()
+                        }
+                        disabled={!activeItem || isDownloading}
+                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-sky-600 dark:bg-sky-400 px-5 py-3 text-sm font-semibold text-white dark:text-[#07080a] hover:bg-sky-700 dark:hover:bg-sky-300 disabled:opacity-45 disabled:cursor-not-allowed shadow-[0_8px_24px_rgba(56,189,248,0.28)] transition-all cursor-pointer"
+                      >
+                        {isDownloading ? (
+                          <>
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                            {batchExportProgress
+                              ? `Cleaning & Packaging ${batchExportProgress.current} / ${batchExportProgress.total}...`
+                              : activeItem?.mediaType === "video"
+                              ? "Scrubbing Video Atoms & Exporting..."
+                              : "Stripping Metadata & Injecting Windows EXIF..."}
+                          </>
+                        ) : items.length > 1 ? (
+                          <>
+                            <Archive className="h-4 w-4" />
+                            <span>
+                              Clean &amp; Download All ({items.length} .ZIP)
+                            </span>
+                            <kbd className="ml-1 rounded bg-white/20 dark:bg-black/20 px-1.5 py-0.5 text-[10px] font-mono">
+                              Ctrl+D
+                            </kbd>
+                          </>
+                        ) : (
+                          <>
+                            <Download className="h-4 w-4" />
+                            <span>
+                              {activeItem?.mediaType === "video" ||
+                              mediaMode === "video"
+                                ? "Download Clean SEO Video"
+                                : "Download Clean SEO Image"}
+                            </span>
+                            <kbd className="ml-1 rounded bg-white/20 dark:bg-black/20 px-1.5 py-0.5 text-[10px] font-mono">
+                              Ctrl+D
+                            </kbd>
+                          </>
+                        )}
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}
@@ -984,7 +1477,8 @@ export function MetaCleanStudio() {
             {/* Command-Bar Footer Strip */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#e2e8f0] dark:border-white/10 bg-[#f8fafc]/80 dark:bg-white/[0.02] px-4 py-2.5 text-[11px] font-mono text-[#64748b] dark:text-[#9c9c9d]">
               <span>
-                Ctrl+U upload &middot; Ctrl+G auto-SEO &middot; Ctrl+D download
+                Ctrl+U upload &middot; Ctrl+G auto-SEO (Shift+Ctrl+G all)
+                &middot; Ctrl+D download
               </span>
               <span>
                 MetaClean Studio &middot; Sharp + PiexifJS + ISOBMFF/EBML
@@ -1076,7 +1570,7 @@ export function MetaCleanStudio() {
                 <Cpu className="h-4 w-4 text-sky-600 dark:text-sky-400" />
               </div>
               <h3 className="text-sm font-semibold text-[#0f172a] dark:text-white">
-                Gemini Vision SEO (Images &amp; Keyframes)
+                Gemini Vision SEO (Single &amp; Batch)
               </h3>
               <p className="mt-2 text-xs leading-relaxed text-[#475569] dark:text-[#9c9c9d]">
                 Analyzes images or extracted video keyframes to generate a clean
@@ -1106,7 +1600,7 @@ export function MetaCleanStudio() {
                 <ShieldCheck className="h-4 w-4 text-sky-600 dark:text-sky-400" />
               </div>
               <h3 className="text-sm font-semibold text-[#0f172a] dark:text-white">
-                Native Windows EXIF &amp; MP4 Atoms
+                Native Windows EXIF &amp; Batch ZIP
               </h3>
               <p className="mt-2 text-xs leading-relaxed text-[#475569] dark:text-[#9c9c9d]">
                 Writes UTF-16LE{" "}
@@ -1123,13 +1617,9 @@ export function MetaCleanStudio() {
                 </code>
                 /
                 <code className="font-mono text-sky-700 dark:text-sky-300">
-                  ©cmt
-                </code>
-                /
-                <code className="font-mono text-sky-700 dark:text-sky-300">
                   ©ART
                 </code>{" "}
-                atoms for MP4/MOV with zero re-encoding quality loss.
+                atoms for MP4/MOV and bundles batches into a deduplicated ZIP.
               </p>
             </article>
           </div>

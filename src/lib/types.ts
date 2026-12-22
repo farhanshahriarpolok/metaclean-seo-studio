@@ -70,6 +70,31 @@ export interface MetadataInspection {
   summary: string;
 }
 
+export type BatchItemStatus =
+  | "idle"
+  | "generating-ai"
+  | "ai-ready"
+  | "cleaning"
+  | "done"
+  | "error";
+
+export interface BatchItem {
+  id: string;
+  file: File;
+  mediaType: MediaMode;
+  previewUrl: string;
+  name: string;
+  size: number;
+  type: string;
+  width: number;
+  height: number;
+  durationSeconds?: number;
+  inspection: MetadataInspection;
+  metadata: SeoMetadata;
+  status: BatchItemStatus;
+  errorMessage?: string;
+}
+
 export interface UploadedMediaInfo {
   kind: MediaMode;
   file: File;
@@ -96,6 +121,8 @@ export interface ToastItem {
 
 export const MAX_FILE_SIZE_BYTES = 15 * 1024 * 1024; // 15MB for images
 export const MAX_VIDEO_FILE_SIZE_BYTES = 200 * 1024 * 1024; // 200MB for videos
+export const MAX_BATCH_IMAGES = 20;
+export const MAX_BATCH_VIDEOS = 5;
 
 export const ALLOWED_MIME_TYPES = [
   "image/png",
