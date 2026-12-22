@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenAI, Type } from "@google/genai";
 import { sanitizeSeoFilename, clampRating } from "@/lib/exif";
+import { sanitizeVideoFilename, type VideoContainer } from "@/lib/videoClean";
 import {
   ALLOWED_MIME_TYPES,
   MAX_FILE_SIZE_BYTES,
+  type MediaMode,
   type PlatformPreset,
   type SeoMetadata,
 } from "@/lib/types";
@@ -36,6 +38,13 @@ export async function POST(request: NextRequest) {
     const keyword = String(formData.get("keyword") ?? "").trim();
     const rawPreset = String(formData.get("preset") ?? "general-seo").trim();
     const currentAuthor = String(formData.get("author") ?? "").trim();
+    const rawMediaType = String(formData.get("mediaType") ?? "image").trim();
+    const rawTargetExt = String(formData.get("targetExt") ?? "mp4").trim().toLowerCase();
+
+    const mediaType: MediaMode = rawMediaType === "video" ? "video" : "image";
+    const videoExt: VideoContainer =
+      rawTargetExt === "mov" || rawTargetExt === "webm" ? rawTargetExt : "mp4";
+    const outputExt = mediaType === "video" ? `.${videoExt}` : ".jpg";
 
     if (!(file instanceof File)) {
       return NextResponse.json(
@@ -74,18 +83,22 @@ export async function POST(request: NextRequest) {
 
     const prompt = [
       "You are an expert visual SEO strategist and digital asset metadata specialist.",
-      "Analyze the attached image carefully and generate 100% original, human-sounding, SEO-optimized metadata suitable for Windows Explorer file properties and web publishing.",
+      mediaType === "video"
+        ? "Analyze the attached video keyframe carefully and generate 100% original, human-sounding, SEO-optimized metadata suitable for MP4/video container tags and web publishing."
+        : "Analyze the attached image carefully and generate 100% original, human-sounding, SEO-optimized metadata suitable for Windows Explorer file properties and web publishing.",
       `Platform focus: ${PRESET_GUIDANCE[preset]}`,
       keyword
         ? `Target Keyword / Niche to weave naturally into the filename, title, subject, description, and tags: "${keyword}".`
+        : mediaType === "video"
+        ? "No specific target keyword was supplied — infer the strongest natural search keywords from the video frame content."
         : "No specific target keyword was supplied — infer the strongest natural search keywords from the image content.",
       "Rules:",
-      "- filename: lowercase, hyphen-separated, concise SEO slug (4-8 words) ending in `.jpg`. No special characters.",
+      `- filename: lowercase, hyphen-separated, concise SEO slug (4-8 words) ending in \`${outputExt}\`. No special characters.`,
       "- title: crisp, compelling SEO title (45-70 characters).",
       "- subject: concise topical category/subject line (30-60 characters).",
       "- description: rich, natural 1-2 sentence meta description / Windows comment (110-180 characters).",
       "- tags: exactly 8 to 12 highly relevant, distinct SEO keywords/phrases (no hashtags `#`).",
-      "- Do NOT mention 'AI-generated', 'Midjourney', 'ChatGPT', 'Gemini', or 'prompt' anywhere in the metadata.",
+      "- Do NOT mention 'AI-generated', 'Midjourney', 'ChatGPT', 'Gemini', 'Sora', 'Runway', or 'prompt' anywhere in the metadata.",
     ].join("\n");
 
     const model = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite";
@@ -166,7 +179,13 @@ export async function POST(request: NextRequest) {
       : [];
 
     const result: SeoMetadata = {
-      filename: sanitizeSeoFilename(parsed.filename || "clean-seo-image.jpg"),
+      filename:
+        mediaType === "video"
+          ? sanitizeVideoFilename(
+              parsed.filename || `clean-seo-video.${videoExt}`,
+              videoExt
+            )
+          : sanitizeSeoFilename(parsed.filename || "clean-seo-image.jpg"),
       title: String(parsed.title ?? "").trim(),
       subject: String(parsed.subject ?? "").trim(),
       description: String(parsed.description ?? "").trim(),

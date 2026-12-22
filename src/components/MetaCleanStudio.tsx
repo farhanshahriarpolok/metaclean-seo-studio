@@ -14,17 +14,31 @@ import {
   Cpu,
   Keyboard,
   Layers,
+  Image as ImageIcon,
+  Film,
 } from "lucide-react";
 import { formatFileSize, inspectImageMetadata } from "@/lib/inspectImage";
 import {
+  detectVideoContainer,
+  extractVideoThumbnailJpeg,
+  formatDuration,
+  inspectVideoMetadata,
+  processVideoFile,
+  sanitizeVideoFilename,
+} from "@/lib/videoClean";
+import {
   ALLOWED_MIME_TYPES,
+  ALLOWED_VIDEO_MIME_TYPES,
   DEFAULT_SEO_METADATA,
+  DEFAULT_VIDEO_SEO_METADATA,
   MAX_FILE_SIZE_BYTES,
+  MAX_VIDEO_FILE_SIZE_BYTES,
+  type MediaMode,
   type PlatformPreset,
   type SeoMetadata,
   type ToastItem,
   type ToastVariant,
-  type UploadedImageInfo,
+  type UploadedMediaInfo,
 } from "@/lib/types";
 import { AuroraBackground } from "./AuroraBackground";
 import { ThemeToggle } from "./ThemeToggle";
@@ -35,13 +49,38 @@ import { WindowsDetailsPreview } from "./WindowsDetailsPreview";
 
 type StudioStep = 1 | 2 | 3;
 
-function deriveFallbackFilename(originalName: string): string {
+function deriveFallbackFilename(
+  originalName: string,
+  ext: string = ".jpg"
+): string {
   const base = originalName
     .replace(/\.[^/.]+$/, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
-  return `${base || "clean-seo-image"}.jpg`;
+  return `${base || (ext === ".jpg" ? "clean-seo-image" : "clean-seo-video")}${ext}`;
+}
+
+function isVideoFile(file: File): boolean {
+  if (
+    ALLOWED_VIDEO_MIME_TYPES.includes(
+      file.type as (typeof ALLOWED_VIDEO_MIME_TYPES)[number]
+    )
+  ) {
+    return true;
+  }
+  const lower = file.name.toLowerCase();
+  return (
+    lower.endsWith(".mp4") ||
+    lower.endsWith(".mov") ||
+    lower.endsWith(".webm")
+  );
+}
+
+function isImageFile(file: File): boolean {
+  return ALLOWED_MIME_TYPES.includes(
+    file.type as (typeof ALLOWED_MIME_TYPES)[number]
+  );
 }
 
 export function MetaCleanStudio() {
@@ -49,8 +88,9 @@ export function MetaCleanStudio() {
   const keywordInputRef = useRef<HTMLInputElement | null>(null);
   const studioSectionRef = useRef<HTMLElement | null>(null);
 
+  const [mediaMode, setMediaMode] = useState<MediaMode>("image");
   const [activeStep, setActiveStep] = useState<StudioStep>(1);
-  const [image, setImage] = useState<UploadedImageInfo | null>(null);
+  const [media, setMedia] = useState<UploadedMediaInfo | null>(null);
   const [isInspecting, setIsInspecting] = useState(false);
   const [keyword, setKeyword] = useState("");
   const [preset, setPreset] = useState<PlatformPreset>("general-seo");
@@ -74,14 +114,14 @@ export function MetaCleanStudio() {
     setToasts((prev) => prev.filter((item) => item.id !== id));
   }, []);
 
-  // Revoke object URL on unmount or image replacement
+  // Revoke object URL on unmount or media replacement
   useEffect(() => {
     return () => {
-      if (image?.previewUrl) {
-        URL.revokeObjectURL(image.previewUrl);
+      if (media?.previewUrl) {
+        URL.revokeObjectURL(media.previewUrl);
       }
     };
-  }, [image?.previewUrl]);
+  }, [media?.previewUrl]);
 
   const scrollToStudio = useCallback((focusKeyword = false) => {
     studioSectionRef.current?.scrollIntoView({
@@ -99,81 +139,170 @@ export function MetaCleanStudio() {
     fileInputRef.current?.click();
   }, []);
 
+  const handleModeSwitch = useCallback(
+    (nextMode: MediaMode) => {
+      if (nextMode === mediaMode) return;
+      setMediaMode(nextMode);
+      setMedia((prev) => {
+        if (prev?.previewUrl) {
+          URL.revokeObjectURL(prev.previewUrl);
+        }
+        return null;
+      });
+      setMetadata(
+        nextMode === "video" ? DEFAULT_VIDEO_SEO_METADATA : DEFAULT_SEO_METADATA
+      );
+      setActiveStep(1);
+    },
+    [mediaMode]
+  );
+
   const handleFileSelected = useCallback(
     async (file: File) => {
-      if (
-        !ALLOWED_MIME_TYPES.includes(
-          file.type as (typeof ALLOWED_MIME_TYPES)[number]
-        )
-      ) {
+      const videoDetected = isVideoFile(file);
+      const imageDetected = isImageFile(file);
+
+      if (!videoDetected && !imageDetected) {
         pushToast(
           "error",
           "Unsupported file format",
-          "Please upload a PNG, JPG/JPEG, or WEBP image."
+          "Upload PNG, JPG/JPEG, WEBP images or MP4, MOV, WEBM videos."
         );
         return;
       }
 
-      if (file.size > MAX_FILE_SIZE_BYTES) {
+      if (imageDetected && file.size > MAX_FILE_SIZE_BYTES) {
         pushToast(
           "error",
-          "File exceeds 15MB limit",
+          "Image exceeds 15MB limit",
           "Please choose an image smaller than 15MB."
         );
         return;
       }
 
+      if (videoDetected && file.size > MAX_VIDEO_FILE_SIZE_BYTES) {
+        pushToast(
+          "error",
+          "Video exceeds 100MB limit",
+          "Please choose a video smaller than 100MB."
+        );
+        return;
+      }
+
+      const nextKind: MediaMode = videoDetected ? "video" : "image";
+      setMediaMode(nextKind);
       setIsInspecting(true);
       const previewUrl = URL.createObjectURL(file);
 
       try {
-        const [dimensions, inspection] = await Promise.all([
-          new Promise<{ width: number; height: number }>((resolve, reject) => {
-            const img = new window.Image();
-            img.onload = () =>
-              resolve({ width: img.naturalWidth, height: img.naturalHeight });
-            img.onerror = () =>
-              reject(new Error("Could not decode image dimensions."));
-            img.src = previewUrl;
-          }),
-          inspectImageMetadata(file),
-        ]);
+        if (videoDetected) {
+          const container = detectVideoContainer(file);
+          const [videoMeta, inspection] = await Promise.all([
+            new Promise<{ width: number; height: number; duration: number }>(
+              (resolve, reject) => {
+                const vid = document.createElement("video");
+                vid.preload = "metadata";
+                vid.muted = true;
+                vid.onloadedmetadata = () => {
+                  resolve({
+                    width: vid.videoWidth || 1920,
+                    height: vid.videoHeight || 1080,
+                    duration: vid.duration || 0,
+                  });
+                };
+                vid.onerror = () =>
+                  reject(new Error("Could not decode video metadata."));
+                vid.src = previewUrl;
+              }
+            ),
+            inspectVideoMetadata(file),
+          ]);
 
-        setImage((prev) => {
-          if (prev?.previewUrl) {
-            URL.revokeObjectURL(prev.previewUrl);
-          }
-          return {
-            file,
-            previewUrl,
-            name: file.name,
-            size: file.size,
-            type: file.type,
-            width: dimensions.width,
-            height: dimensions.height,
-            inspection,
-          };
-        });
+          setMedia((prev) => {
+            if (prev?.previewUrl) {
+              URL.revokeObjectURL(prev.previewUrl);
+            }
+            return {
+              kind: "video",
+              file,
+              previewUrl,
+              name: file.name,
+              size: file.size,
+              type: file.type || `video/${container}`,
+              width: videoMeta.width,
+              height: videoMeta.height,
+              durationSeconds: videoMeta.duration,
+              inspection,
+            };
+          });
 
-        setMetadata((prev) => ({
-          ...prev,
-          filename: deriveFallbackFilename(file.name),
-        }));
+          setMetadata((prev) => ({
+            ...prev,
+            filename: sanitizeVideoFilename(file.name, container),
+          }));
 
-        pushToast(
-          "info",
-          "Image loaded & inspected",
-          inspection.hasAnyMetadata
-            ? inspection.summary
-            : "Ready for AI SEO metadata generation or manual editing."
-        );
+          pushToast(
+            "info",
+            "Video loaded & inspected",
+            inspection.hasAnyMetadata
+              ? inspection.summary
+              : "Ready for container scrubbing or AI SEO metadata generation."
+          );
+        } else {
+          const [dimensions, inspection] = await Promise.all([
+            new Promise<{ width: number; height: number }>(
+              (resolve, reject) => {
+                const img = new window.Image();
+                img.onload = () =>
+                  resolve({
+                    width: img.naturalWidth,
+                    height: img.naturalHeight,
+                  });
+                img.onerror = () =>
+                  reject(new Error("Could not decode image dimensions."));
+                img.src = previewUrl;
+              }
+            ),
+            inspectImageMetadata(file),
+          ]);
+
+          setMedia((prev) => {
+            if (prev?.previewUrl) {
+              URL.revokeObjectURL(prev.previewUrl);
+            }
+            return {
+              kind: "image",
+              file,
+              previewUrl,
+              name: file.name,
+              size: file.size,
+              type: file.type,
+              width: dimensions.width,
+              height: dimensions.height,
+              inspection,
+            };
+          });
+
+          setMetadata((prev) => ({
+            ...prev,
+            filename: deriveFallbackFilename(file.name, ".jpg"),
+          }));
+
+          pushToast(
+            "info",
+            "Image loaded & inspected",
+            inspection.hasAnyMetadata
+              ? inspection.summary
+              : "Ready for AI SEO metadata generation or manual editing."
+          );
+        }
 
         scrollToStudio(false);
       } catch (err) {
         URL.revokeObjectURL(previewUrl);
         pushToast(
           "error",
-          "Failed to read image",
+          "Failed to read media file",
           err instanceof Error ? err.message : "The file may be corrupted."
         );
       } finally {
@@ -183,23 +312,25 @@ export function MetaCleanStudio() {
     [pushToast, scrollToStudio]
   );
 
-  const handleClearImage = useCallback(() => {
-    setImage((prev) => {
+  const handleClearMedia = useCallback(() => {
+    setMedia((prev) => {
       if (prev?.previewUrl) {
         URL.revokeObjectURL(prev.previewUrl);
       }
       return null;
     });
-    setMetadata(DEFAULT_SEO_METADATA);
+    setMetadata(
+      mediaMode === "video" ? DEFAULT_VIDEO_SEO_METADATA : DEFAULT_SEO_METADATA
+    );
     setActiveStep(1);
-  }, []);
+  }, [mediaMode]);
 
   const handleGenerateWithAi = useCallback(async () => {
-    if (!image) {
+    if (!media) {
       pushToast(
         "error",
-        "Upload an image first",
-        "Press Ctrl+U or drop an image before running AI metadata generation."
+        "Upload an image or video first",
+        "Press Ctrl+U or drop a file before running AI metadata generation."
       );
       setActiveStep(1);
       return;
@@ -209,7 +340,18 @@ export function MetaCleanStudio() {
     setIsGenerating(true);
     try {
       const formData = new FormData();
-      formData.append("file", image.file);
+
+      if (media.kind === "video") {
+        const keyframe = await extractVideoThumbnailJpeg(media.previewUrl);
+        const container = detectVideoContainer(media.file);
+        formData.append("file", keyframe);
+        formData.append("mediaType", "video");
+        formData.append("targetExt", container);
+      } else {
+        formData.append("file", media.file);
+        formData.append("mediaType", "image");
+      }
+
       formData.append("keyword", keyword);
       formData.append("preset", preset);
       formData.append("author", metadata.author);
@@ -248,7 +390,7 @@ export function MetaCleanStudio() {
     } catch (err) {
       pushToast(
         "error",
-        "Network error",
+        "AI generation error",
         err instanceof Error
           ? err.message
           : "Failed to reach /api/generate-metadata."
@@ -256,14 +398,14 @@ export function MetaCleanStudio() {
     } finally {
       setIsGenerating(false);
     }
-  }, [image, keyword, preset, metadata.author, pushToast]);
+  }, [media, keyword, preset, metadata.author, pushToast]);
 
-  const handleDownloadCleanImage = useCallback(async () => {
-    if (!image) {
+  const handleDownloadCleanMedia = useCallback(async () => {
+    if (!media) {
       pushToast(
         "error",
-        "No image selected",
-        "Press Ctrl+U or upload an image to clean and download."
+        "No media selected",
+        "Press Ctrl+U or upload an image or video to clean and download."
       );
       setActiveStep(1);
       return;
@@ -271,8 +413,33 @@ export function MetaCleanStudio() {
 
     setIsDownloading(true);
     try {
+      if (media.kind === "video") {
+        const { blob, filename, container } = await processVideoFile(
+          media.file,
+          metadata
+        );
+
+        const downloadUrl = URL.createObjectURL(blob);
+        const anchor = document.createElement("a");
+        anchor.href = downloadUrl;
+        anchor.download = filename;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        URL.revokeObjectURL(downloadUrl);
+
+        pushToast(
+          "success",
+          "Clean SEO video downloaded",
+          container === "webm"
+            ? `Saved as ${filename} with WebM Tags & Encoder metadata scrubbed.`
+            : `Saved as ${filename} with 100% stripped AI/camera atoms & clean SEO MP4 tags.`
+        );
+        return;
+      }
+
       const formData = new FormData();
-      formData.append("file", image.file);
+      formData.append("file", media.file);
       formData.append("metadata", JSON.stringify(metadata));
 
       const response = await fetch("/api/process-image", {
@@ -315,12 +482,12 @@ export function MetaCleanStudio() {
       pushToast(
         "error",
         "Download failed",
-        err instanceof Error ? err.message : "Unexpected error exporting image."
+        err instanceof Error ? err.message : "Unexpected error exporting media."
       );
     } finally {
       setIsDownloading(false);
     }
-  }, [image, metadata, pushToast]);
+  }, [media, metadata, pushToast]);
 
   // Global Keyboard Shortcuts: Ctrl/Cmd + U, G, D
   useEffect(() => {
@@ -333,25 +500,25 @@ export function MetaCleanStudio() {
         triggerFilePicker();
       } else if (key === "g") {
         e.preventDefault();
-        if (image && !isGenerating) {
+        if (media && !isGenerating) {
           void handleGenerateWithAi();
-        } else if (!image) {
+        } else if (!media) {
           pushToast(
             "info",
-            "Upload an image first",
-            "Press Ctrl+U to pick an image, then Ctrl+G to auto-generate SEO metadata."
+            "Upload media first",
+            "Press Ctrl+U to pick an image or video, then Ctrl+G to auto-generate SEO metadata."
           );
         }
       } else if (key === "d") {
         e.preventDefault();
-        if (image && !isDownloading) {
+        if (media && !isDownloading) {
           setActiveStep(3);
-          void handleDownloadCleanImage();
-        } else if (!image) {
+          void handleDownloadCleanMedia();
+        } else if (!media) {
           pushToast(
             "info",
-            "No image loaded yet",
-            "Press Ctrl+U to upload an image before downloading."
+            "No media loaded yet",
+            "Press Ctrl+U to upload an image or video before downloading."
           );
         }
       }
@@ -360,12 +527,12 @@ export function MetaCleanStudio() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
-    image,
+    media,
     isGenerating,
     isDownloading,
     triggerFilePicker,
     handleGenerateWithAi,
-    handleDownloadCleanImage,
+    handleDownloadCleanMedia,
     pushToast,
   ]);
 
@@ -376,18 +543,27 @@ export function MetaCleanStudio() {
   }> = [
     { step: 1, label: "1. Upload", shortcut: "Ctrl+U" },
     { step: 2, label: "2. AI SEO & Edit", shortcut: "Ctrl+G" },
-    { step: 3, label: "3. Export & EXIF", shortcut: "Ctrl+D" },
+    { step: 3, label: "3. Export & Tags", shortcut: "Ctrl+D" },
   ];
+
+  const activeVideoContainer =
+    media?.kind === "video" ? detectVideoContainer(media.file) : "mp4";
 
   return (
     <div className="relative min-h-screen flex flex-col">
       <AuroraBackground />
 
-      {/* Shared Hidden File Input for Hero Button, Ctrl+U, Dropzone & Replace */}
+      {/* Shared Hidden File Input supporting both Images & Videos */}
       <input
         ref={fileInputRef}
         type="file"
-        accept={ALLOWED_MIME_TYPES.join(",")}
+        accept={[
+          ...ALLOWED_MIME_TYPES,
+          ...ALLOWED_VIDEO_MIME_TYPES,
+          ".mp4",
+          ".mov",
+          ".webm",
+        ].join(",")}
         className="hidden"
         onChange={(e) => {
           const picked = e.target.files?.[0];
@@ -449,7 +625,7 @@ export function MetaCleanStudio() {
               href="#exif-engine"
               className="rounded-full px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-[#0f172a] dark:hover:text-white transition-colors"
             >
-              EXIF Engine
+              Clean Engine
             </a>
             <a
               href="#features"
@@ -497,7 +673,7 @@ export function MetaCleanStudio() {
           <div className="inline-flex items-center gap-2 rounded-full border border-[#e2e8f0] dark:border-white/12 bg-white/80 dark:bg-white/[0.05] px-3.5 py-1 backdrop-blur-md">
             <span className="h-1.5 w-1.5 rounded-full bg-sky-500 dark:bg-sky-400" />
             <span className="text-[11px] font-mono text-[#475569] dark:text-sky-200/90">
-              v2.0 &middot; AI Metadata Stripper + Windows-Native SEO EXIF
+              v2.1 &middot; Image &amp; Video Metadata Stripper + Native SEO Tags
             </span>
           </div>
 
@@ -505,14 +681,14 @@ export function MetaCleanStudio() {
           <h1 className="hero-headline mt-6 text-[#0f172a] dark:text-white">
             Strip AI traces, ship
             <br />
-            <span className="hero-gradient-word">clean</span> SEO images.
+            <span className="hero-gradient-word">clean</span> SEO media.
           </h1>
 
           {/* Subtitle */}
           <p className="mx-auto mt-5 max-w-[640px] text-[16px] sm:text-[18px] font-normal leading-relaxed tracking-[0.2px] text-[#475569] dark:text-[#9c9c9d]">
-            Scrub every hidden EXIF, XMP, IPTC, and C2PA signature from
-            AI-generated images, craft keyword-rich metadata with Gemini Vision,
-            and write native Windows Explorer EXIF tags in seconds.
+            Scrub hidden EXIF, XMP, IPTC, C2PA, and MP4/WebM container atoms
+            from AI-generated images and videos, craft SEO metadata with Gemini
+            Vision, and export clean files in seconds.
           </p>
 
           {/* Two Tactile Keycap-Raised Buttons */}
@@ -543,7 +719,7 @@ export function MetaCleanStudio() {
                   strokeLinecap="round"
                 />
               </svg>
-              <span>Upload Image</span>
+              <span>Upload Image or Video</span>
             </button>
 
             <button
@@ -571,8 +747,8 @@ export function MetaCleanStudio() {
 
           {/* GeistMono Spec Caption */}
           <p className="mt-4 text-[12px] font-mono text-[#64748b] dark:text-[#9c9c9d]">
-            PNG &middot; JPG &middot; WEBP up to 15MB &mdash; UTF-16LE XPTitle,
-            XPKeywords, Rating
+            PNG &middot; JPG &middot; WEBP (15MB) &amp; MP4 &middot; MOV &middot;
+            WEBM (100MB) &mdash; Native EXIF &amp; MP4 Atoms
           </p>
         </section>
 
@@ -585,7 +761,7 @@ export function MetaCleanStudio() {
         >
           <div className="rounded-[14px] border border-[#e2e8f0] dark:border-white/10 bg-white/85 dark:bg-[rgba(12,16,23,0.78)] backdrop-blur-xl shadow-[0_24px_70px_rgba(2,132,199,0.14),0_2px_10px_rgba(15,23,42,0.06)] dark:shadow-[0_28px_90px_rgba(2,132,199,0.22),0_0_0_1px_rgba(255,255,255,0.04),inset_0_1px_0_rgba(255,255,255,0.08)] overflow-hidden">
             {/* Top Command Header Bar */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-[#e2e8f0] dark:border-white/10 px-4 py-3 bg-[#f8fafc]/75 dark:bg-white/[0.02]">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-[#e2e8f0] dark:border-white/10 px-4 py-3 bg-[#f8fafc]/75 dark:bg-white/[0.02]">
               {/* Left: Search/Command Glyph + Native Target Keyword Input */}
               <div className="flex items-center gap-2.5 flex-1 min-w-0 rounded-lg px-2.5 py-1.5 border border-transparent focus-within:border-sky-300 dark:focus-within:border-sky-400/40 focus-within:bg-white/80 dark:focus-within:bg-white/[0.04] focus-within:ring-2 focus-within:ring-sky-500/15 dark:focus-within:ring-sky-400/15 transition-all">
                 <Search className="h-4 w-4 text-sky-600 dark:text-sky-400 shrink-0" />
@@ -601,62 +777,106 @@ export function MetaCleanStudio() {
                 />
               </div>
 
-              {/* Right: Recessed Segmented Step Tabs */}
-              <div
-                role="tablist"
-                aria-label="Studio workflow steps"
-                className="flex items-center gap-1 rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-100/80 dark:bg-white/[0.03] p-1 overflow-x-auto shrink-0"
-              >
-                {stepTabs.map((tab) => {
-                  const isActive = activeStep === tab.step;
-                  return (
-                    <button
-                      key={tab.step}
-                      type="button"
-                      role="tab"
-                      aria-selected={isActive}
-                      onClick={() => setActiveStep(tab.step)}
-                      className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-all cursor-pointer ${
-                        isActive
-                          ? "bg-white dark:bg-sky-400/15 text-sky-800 dark:text-sky-100 border border-sky-200/90 dark:border-sky-400/35 shadow-sm"
-                          : "text-[#475569] dark:text-[#9c9c9d] border border-transparent hover:text-[#0f172a] dark:hover:text-white hover:bg-white/60 dark:hover:bg-white/[0.05]"
-                      }`}
-                    >
-                      <span>{tab.label}</span>
-                      <kbd
-                        className={`hidden sm:inline rounded px-1.5 py-0.5 text-[10px] font-mono transition-colors ${
+              {/* Right: Media Mode Toggle + Recessed Segmented Step Tabs */}
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {/* Images | Videos Mode Switcher */}
+                <div
+                  role="group"
+                  aria-label="Media type"
+                  className="inline-flex items-center gap-0.5 rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-100/80 dark:bg-white/[0.03] p-1"
+                >
+                  <button
+                    type="button"
+                    onClick={() => handleModeSwitch("image")}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-all cursor-pointer ${
+                      mediaMode === "image"
+                        ? "bg-white dark:bg-sky-400/15 text-sky-800 dark:text-sky-100 border border-sky-200/90 dark:border-sky-400/35 shadow-sm"
+                        : "text-[#475569] dark:text-[#9c9c9d] border border-transparent hover:text-[#0f172a] dark:hover:text-white"
+                    }`}
+                  >
+                    <ImageIcon className="h-3.5 w-3.5" />
+                    <span>Images</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleModeSwitch("video")}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-all cursor-pointer ${
+                      mediaMode === "video"
+                        ? "bg-white dark:bg-sky-400/15 text-sky-800 dark:text-sky-100 border border-sky-200/90 dark:border-sky-400/35 shadow-sm"
+                        : "text-[#475569] dark:text-[#9c9c9d] border border-transparent hover:text-[#0f172a] dark:hover:text-white"
+                    }`}
+                  >
+                    <Film className="h-3.5 w-3.5" />
+                    <span>Videos</span>
+                  </button>
+                </div>
+
+                {/* Step Tabs */}
+                <div
+                  role="tablist"
+                  aria-label="Studio workflow steps"
+                  className="flex items-center gap-1 rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-100/80 dark:bg-white/[0.03] p-1 overflow-x-auto shrink-0"
+                >
+                  {stepTabs.map((tab) => {
+                    const isActive = activeStep === tab.step;
+                    return (
+                      <button
+                        key={tab.step}
+                        type="button"
+                        role="tab"
+                        aria-selected={isActive}
+                        onClick={() => setActiveStep(tab.step)}
+                        className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-all cursor-pointer ${
                           isActive
-                            ? "bg-white/90 text-sky-700 border border-sky-200/80 shadow-2xs dark:bg-sky-400/20 dark:text-sky-200 dark:border-sky-400/30"
-                            : "bg-slate-200/70 text-slate-600 border border-transparent dark:bg-white/[0.07] dark:text-[#9c9c9d]"
+                            ? "bg-white dark:bg-sky-400/15 text-sky-800 dark:text-sky-100 border border-sky-200/90 dark:border-sky-400/35 shadow-sm"
+                            : "text-[#475569] dark:text-[#9c9c9d] border border-transparent hover:text-[#0f172a] dark:hover:text-white hover:bg-white/60 dark:hover:bg-white/[0.05]"
                         }`}
                       >
-                        {tab.shortcut}
-                      </kbd>
-                    </button>
-                  );
-                })}
+                        <span>{tab.label}</span>
+                        <kbd
+                          className={`hidden sm:inline rounded px-1.5 py-0.5 text-[10px] font-mono transition-colors ${
+                            isActive
+                              ? "bg-white/90 text-sky-700 border border-sky-200/80 shadow-2xs dark:bg-sky-400/20 dark:text-sky-200 dark:border-sky-400/30"
+                              : "bg-slate-200/70 text-slate-600 border border-transparent dark:bg-white/[0.07] dark:text-[#9c9c9d]"
+                          }`}
+                        >
+                          {tab.shortcut}
+                        </kbd>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
 
-            {/* Persistent Compact Active Image Strip on Steps 2 & 3 */}
-            {image && activeStep !== 1 && (
+            {/* Persistent Compact Active Media Strip on Steps 2 & 3 */}
+            {media && activeStep !== 1 && (
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e2e8f0] dark:border-white/[0.08] bg-sky-50/50 dark:bg-sky-400/[0.05] px-4 py-2.5">
                 <div className="flex items-center gap-3 min-w-0">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={image.previewUrl}
-                    alt={image.name}
-                    className="h-9 w-9 rounded-md border border-[#e2e8f0] dark:border-white/15 object-cover shrink-0 bg-black/20"
-                  />
+                  {media.kind === "video" ? (
+                    <div className="flex h-9 w-9 items-center justify-center rounded-md border border-sky-200 dark:border-sky-400/30 bg-sky-100 dark:bg-sky-400/15 text-sky-600 dark:text-sky-300 shrink-0">
+                      <Film className="h-4 w-4" />
+                    </div>
+                  ) : (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={media.previewUrl}
+                      alt={media.name}
+                      className="h-9 w-9 rounded-md border border-[#e2e8f0] dark:border-white/15 object-cover shrink-0 bg-black/20"
+                    />
+                  )}
                   <div className="min-w-0">
                     <p className="text-xs font-mono font-medium text-[#0f172a] dark:text-white truncate">
-                      {image.name}
+                      {media.name}
                     </p>
                     <p className="text-[11px] font-mono text-[#64748b] dark:text-[#9c9c9d] truncate">
-                      {image.width}&times;{image.height} &middot;{" "}
-                      {formatFileSize(image.size)} &middot;{" "}
-                      {image.inspection.hasAnyMetadata
-                        ? `${image.inspection.detectedTypes.length || 1} metadata group(s) detected`
+                      {media.width}&times;{media.height}
+                      {media.kind === "video"
+                        ? ` · ${formatDuration(media.durationSeconds)}`
+                        : ""}{" "}
+                      &middot; {formatFileSize(media.size)} &middot;{" "}
+                      {media.inspection.hasAnyMetadata
+                        ? `${media.inspection.detectedTypes.length || 1} metadata group(s) detected`
                         : "Clean headers"}
                     </p>
                   </div>
@@ -672,8 +892,8 @@ export function MetaCleanStudio() {
                   </button>
                   <button
                     type="button"
-                    onClick={handleClearImage}
-                    aria-label="Clear active image"
+                    onClick={handleClearMedia}
+                    aria-label="Clear active media"
                     className="inline-flex items-center justify-center rounded-md border border-[#e2e8f0] dark:border-white/12 bg-white dark:bg-white/[0.05] p-1 text-[#475569] dark:text-[#9c9c9d] hover:text-[#0f172a] dark:hover:text-white transition-colors cursor-pointer"
                   >
                     <Trash2 className="h-3 w-3" />
@@ -686,18 +906,20 @@ export function MetaCleanStudio() {
             <div className="p-4 sm:p-5">
               {activeStep === 1 && (
                 <UploadInspectionPanel
-                  image={image}
+                  mediaMode={mediaMode}
+                  image={media}
                   isInspecting={isInspecting}
                   onTriggerFilePicker={triggerFilePicker}
                   onFileSelected={(file) => void handleFileSelected(file)}
-                  onClearImage={handleClearImage}
+                  onClearImage={handleClearMedia}
                   onProceedToEdit={() => setActiveStep(2)}
                 />
               )}
 
               {activeStep === 2 && (
                 <MetadataEditorPanel
-                  hasImage={Boolean(image)}
+                  mediaMode={mediaMode}
+                  hasImage={Boolean(media)}
                   preset={preset}
                   onPresetChange={setPreset}
                   metadata={metadata}
@@ -711,7 +933,11 @@ export function MetaCleanStudio() {
 
               {activeStep === 3 && (
                 <div className="space-y-4">
-                  <WindowsDetailsPreview metadata={metadata} />
+                  <WindowsDetailsPreview
+                    metadata={metadata}
+                    mediaMode={mediaMode}
+                    videoContainer={activeVideoContainer}
+                  />
 
                   <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-1">
                     <button
@@ -725,19 +951,25 @@ export function MetaCleanStudio() {
 
                     <button
                       type="button"
-                      onClick={() => void handleDownloadCleanImage()}
-                      disabled={!image || isDownloading}
+                      onClick={() => void handleDownloadCleanMedia()}
+                      disabled={!media || isDownloading}
                       className="inline-flex items-center justify-center gap-2 rounded-xl bg-sky-600 dark:bg-sky-400 px-5 py-3 text-sm font-semibold text-white dark:text-[#07080a] hover:bg-sky-700 dark:hover:bg-sky-300 disabled:opacity-45 disabled:cursor-not-allowed shadow-[0_8px_24px_rgba(56,189,248,0.28)] transition-all cursor-pointer"
                     >
                       {isDownloading ? (
                         <>
                           <Loader2 className="h-4 w-4 animate-spin" />
-                          Stripping Metadata &amp; Injecting Windows EXIF...
+                          {media?.kind === "video"
+                            ? "Scrubbing Video Atoms & Exporting..."
+                            : "Stripping Metadata & Injecting Windows EXIF..."}
                         </>
                       ) : (
                         <>
                           <Download className="h-4 w-4" />
-                          <span>Download Clean SEO Image</span>
+                          <span>
+                            {media?.kind === "video" || mediaMode === "video"
+                              ? "Download Clean SEO Video"
+                              : "Download Clean SEO Image"}
+                          </span>
                           <kbd className="ml-1 rounded bg-white/20 dark:bg-black/20 px-1.5 py-0.5 text-[10px] font-mono">
                             Ctrl+D
                           </kbd>
@@ -754,7 +986,9 @@ export function MetaCleanStudio() {
               <span>
                 Ctrl+U upload &middot; Ctrl+G auto-SEO &middot; Ctrl+D download
               </span>
-              <span>MetaClean Studio &middot; Sharp + PiexifJS</span>
+              <span>
+                MetaClean Studio &middot; Sharp + PiexifJS + ISOBMFF/EBML
+              </span>
             </div>
           </div>
         </section>
@@ -765,7 +999,7 @@ export function MetaCleanStudio() {
             href="#exif-engine"
             className="inline-flex items-center gap-2 rounded-full border border-[#cbd5e1] dark:border-white/15 bg-transparent px-4 py-1.5 text-xs font-medium text-[#475569] dark:text-[#9c9c9d] hover:border-sky-400 dark:hover:border-sky-400/50 hover:text-[#0f172a] dark:hover:text-sky-200 transition-colors"
           >
-            <span>Learn how the EXIF engine works</span>
+            <span>Learn how the clean engine works</span>
             <ArrowRight className="h-3.5 w-3.5" />
           </a>
         </div>
@@ -777,7 +1011,7 @@ export function MetaCleanStudio() {
         >
           <div className="text-center mb-10">
             <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-sky-600 dark:text-sky-400">
-              EXIF Engine Pipeline
+              Clean Engine Pipeline
             </p>
             <h2 className="mt-2 text-2xl sm:text-3xl font-semibold tracking-tight text-[#0f172a] dark:text-white">
               Three deterministic stages, zero leftover AI traces.
@@ -794,12 +1028,30 @@ export function MetaCleanStudio() {
                 <Layers className="h-4 w-4 text-sky-600 dark:text-sky-400" />
               </div>
               <h3 className="text-sm font-semibold text-[#0f172a] dark:text-white">
-                100% Strip via Sharp MozJPEG Q95
+                100% Strip (Sharp + Container Scrub)
               </h3>
               <p className="mt-2 text-xs leading-relaxed text-[#475569] dark:text-[#9c9c9d]">
-                Bakes orientation into pixels and re-encodes to high-quality
-                JPEG so EXIF, XMP, IPTC, C2PA, and PNG prompt chunks are
-                completely eliminated.
+                Images re-encode via MozJPEG Q95 while MP4/MOV/WebM videos strip{" "}
+                <code className="font-mono text-sky-700 dark:text-sky-300">
+                  udta
+                </code>
+                ,{" "}
+                <code className="font-mono text-sky-700 dark:text-sky-300">
+                  meta
+                </code>
+                ,{" "}
+                <code className="font-mono text-sky-700 dark:text-sky-300">
+                  uuid
+                </code>
+                ,{" "}
+                <code className="font-mono text-sky-700 dark:text-sky-300">
+                  c2pa
+                </code>
+                , and EBML{" "}
+                <code className="font-mono text-sky-700 dark:text-sky-300">
+                  Tags
+                </code>
+                .
               </p>
             </article>
 
@@ -824,12 +1076,12 @@ export function MetaCleanStudio() {
                 <Cpu className="h-4 w-4 text-sky-600 dark:text-sky-400" />
               </div>
               <h3 className="text-sm font-semibold text-[#0f172a] dark:text-white">
-                Gemini 3.5 Flash-Lite Vision SEO
+                Gemini Vision SEO (Images &amp; Keyframes)
               </h3>
               <p className="mt-2 text-xs leading-relaxed text-[#475569] dark:text-[#9c9c9d]">
-                Analyzes the visual scene and your target keyword to generate a
-                clean slug filename, title, subject, description, and 8–12
-                focused SEO tags.
+                Analyzes images or extracted video keyframes to generate a clean
+                slug filename, title, subject, description, and 8–12 focused SEO
+                tags.
               </p>
             </article>
 
@@ -854,34 +1106,30 @@ export function MetaCleanStudio() {
                 <ShieldCheck className="h-4 w-4 text-sky-600 dark:text-sky-400" />
               </div>
               <h3 className="text-sm font-semibold text-[#0f172a] dark:text-white">
-                Native Windows UTF-16LE EXIF Injection
+                Native Windows EXIF &amp; MP4 Atoms
               </h3>
               <p className="mt-2 text-xs leading-relaxed text-[#475569] dark:text-[#9c9c9d]">
-                Writes null-terminated UTF-16LE{" "}
+                Writes UTF-16LE{" "}
                 <code className="font-mono text-sky-700 dark:text-sky-300">
                   XPTitle
                 </code>
-                ,{" "}
-                <code className="font-mono text-sky-700 dark:text-sky-300">
-                  XPSubject
-                </code>
-                ,{" "}
+                /
                 <code className="font-mono text-sky-700 dark:text-sky-300">
                   XPKeywords
-                </code>
-                ,{" "}
+                </code>{" "}
+                for JPEGs or clean{" "}
                 <code className="font-mono text-sky-700 dark:text-sky-300">
-                  XPComment
+                  ©nam
                 </code>
-                ,{" "}
+                /
                 <code className="font-mono text-sky-700 dark:text-sky-300">
-                  XPAuthor
+                  ©cmt
                 </code>
-                , and{" "}
+                /
                 <code className="font-mono text-sky-700 dark:text-sky-300">
-                  Rating
-                </code>
-                .
+                  ©ART
+                </code>{" "}
+                atoms for MP4/MOV with zero re-encoding quality loss.
               </p>
             </article>
           </div>
@@ -908,7 +1156,7 @@ export function MetaCleanStudio() {
                 Zero AI Trace Retention
               </h3>
               <p className="mt-1.5 text-xs leading-relaxed text-[#475569] dark:text-[#9c9c9d]">
-                Stateless server-side processing in memory — uploaded images are
+                Stateless in-memory processing — uploaded images and videos are
                 never persisted to disk or cloud buckets.
               </p>
             </div>
@@ -923,7 +1171,7 @@ export function MetaCleanStudio() {
                 <span className="font-mono text-sky-700 dark:text-sky-300">
                   Properties &rarr; Details
                 </span>{" "}
-                without requiring native ExifTool binaries.
+                for both JPEGs and MP4/MOV videos without native binaries.
               </p>
             </div>
 
@@ -954,26 +1202,17 @@ export function MetaCleanStudio() {
 
       {/* Clean Centered Static Footer Bar (Zero Overlap) */}
       <footer className="relative z-10 border-t border-slate-200/80 dark:border-white/[0.08] py-7 px-4 text-center">
-        <div className="mx-auto flex max-w-4xl flex-col items-center gap-2.5">
+        <div className="mx-auto flex max-w-4xl flex-col items-center gap-2">
           <div className="inline-flex items-center gap-2 rounded-full border border-slate-200/90 dark:border-white/10 bg-white/80 dark:bg-white/[0.03] px-3.5 py-1 backdrop-blur-md">
             <span className="h-1.5 w-1.5 rounded-full bg-sky-500 dark:bg-sky-400" />
             <span className="text-[11px] font-mono text-[#475569] dark:text-sky-200/90">
-              100% AI Trace Strip &middot; Sharp + Gemini 3.5 &middot; Stateless
-              In-Memory Processing
+              100% AI Trace Strip &middot; Sharp + ISOBMFF/EBML + Gemini
+              Vision
             </span>
           </div>
-          <p className="text-xs text-[#64748b] dark:text-[#9c9c9d]">
-            &copy; 2026 MetaClean Studio. All rights reserved.
-            <span className="mx-2 text-slate-300 dark:text-white/20">&middot;</span>
-            Developed by{" "}
-            <a
-              href="https://github.com/farhanshahriarpolok"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-medium text-[#0f172a] dark:text-white hover:text-sky-600 dark:hover:text-sky-300 transition-colors"
-            >
-              Farhan Shahriar Polok
-            </a>
+          <p className="text-[11px] font-mono text-[#64748b] dark:text-[#9c9c9d]">
+            MetaClean Studio &mdash; Zero-retention AI image &amp; video
+            metadata cleaner.
           </p>
         </div>
       </footer>

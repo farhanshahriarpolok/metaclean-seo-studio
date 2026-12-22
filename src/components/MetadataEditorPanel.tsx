@@ -14,11 +14,13 @@ import {
 } from "lucide-react";
 import {
   PLATFORM_PRESETS,
+  type MediaMode,
   type PlatformPreset,
   type SeoMetadata,
 } from "@/lib/types";
 
 interface MetadataEditorPanelProps {
+  mediaMode: MediaMode;
   hasImage: boolean;
   preset: PlatformPreset;
   onPresetChange: (preset: PlatformPreset) => void;
@@ -31,6 +33,7 @@ interface MetadataEditorPanelProps {
 }
 
 export function MetadataEditorPanel({
+  mediaMode,
   hasImage,
   preset,
   onPresetChange,
@@ -158,7 +161,11 @@ export function MetadataEditorPanel({
                     filename: e.target.value,
                   }))
                 }
-                placeholder="modern-minimalist-workspace.jpg"
+                placeholder={
+                  mediaMode === "video"
+                    ? "modern-minimalist-workspace.mp4"
+                    : "modern-minimalist-workspace.jpg"
+                }
                 className="w-full rounded-lg border border-[#e2e8f0] dark:border-white/10 bg-[#f8fafc] dark:bg-white/[0.04] pl-8 pr-3 py-2 text-xs font-mono text-sky-700 dark:text-sky-300 placeholder:text-[#94a3b8] dark:placeholder:text-[#64748b] focus:border-sky-500 dark:focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-500/20 dark:focus:ring-sky-400/20 transition-colors"
               />
             </div>
@@ -338,47 +345,49 @@ export function MetadataEditorPanel({
           )}
         </div>
 
-        {/* 1-5 Star Rating Selector */}
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-[#e2e8f0] dark:border-white/10 bg-[#f8fafc] dark:bg-white/[0.03] px-3.5 py-2.5">
-          <div>
-            <p className="text-xs font-medium text-[#0f172a] dark:text-white">
-              Windows Star Rating
-            </p>
-            <p className="text-[10px] font-mono text-[#64748b] dark:text-[#9c9c9d]">
-              Rating (0x4746) &amp; RatingPercent (0x4749)
-            </p>
+        {/* 1-5 Star Rating Selector (Image EXIF only) */}
+        {mediaMode === "image" && (
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-[#e2e8f0] dark:border-white/10 bg-[#f8fafc] dark:bg-white/[0.03] px-3.5 py-2.5">
+            <div>
+              <p className="text-xs font-medium text-[#0f172a] dark:text-white">
+                Windows Star Rating
+              </p>
+              <p className="text-[10px] font-mono text-[#64748b] dark:text-[#9c9c9d]">
+                Rating (0x4746) &amp; RatingPercent (0x4749)
+              </p>
+            </div>
+            <div
+              className="flex items-center gap-1 shrink-0"
+              role="radiogroup"
+              aria-label="Star rating"
+            >
+              {[1, 2, 3, 4, 5].map((star) => {
+                const active = star <= metadata.rating;
+                return (
+                  <button
+                    key={star}
+                    type="button"
+                    role="radio"
+                    aria-checked={metadata.rating === star}
+                    aria-label={`${star} star${star > 1 ? "s" : ""}`}
+                    onClick={() =>
+                      onMetadataChange((prev) => ({ ...prev, rating: star }))
+                    }
+                    className="p-1 rounded-md hover:bg-sky-100/70 dark:hover:bg-sky-400/15 transition-colors cursor-pointer"
+                  >
+                    <Star
+                      className={`h-4 w-4 transition-colors ${
+                        active
+                          ? "fill-sky-500 text-sky-500 dark:fill-sky-400 dark:text-sky-400"
+                          : "text-[#cbd5e1] dark:text-white/20 hover:text-sky-400/60"
+                      }`}
+                    />
+                  </button>
+                );
+              })}
+            </div>
           </div>
-          <div
-            className="flex items-center gap-1 shrink-0"
-            role="radiogroup"
-            aria-label="Star rating"
-          >
-            {[1, 2, 3, 4, 5].map((star) => {
-              const active = star <= metadata.rating;
-              return (
-                <button
-                  key={star}
-                  type="button"
-                  role="radio"
-                  aria-checked={metadata.rating === star}
-                  aria-label={`${star} star${star > 1 ? "s" : ""}`}
-                  onClick={() =>
-                    onMetadataChange((prev) => ({ ...prev, rating: star }))
-                  }
-                  className="p-1 rounded-md hover:bg-sky-100/70 dark:hover:bg-sky-400/15 transition-colors cursor-pointer"
-                >
-                  <Star
-                    className={`h-4 w-4 transition-colors ${
-                      active
-                        ? "fill-sky-500 text-sky-500 dark:fill-sky-400 dark:text-sky-400"
-                        : "text-[#cbd5e1] dark:text-white/20 hover:text-sky-400/60"
-                    }`}
-                  />
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        )}
       </div>
 
       {/* Step Footer Navigation */}
@@ -396,7 +405,9 @@ export function MetadataEditorPanel({
           onClick={onProceedToExport}
           className="inline-flex items-center gap-2 rounded-lg bg-sky-600 dark:bg-sky-400 px-4 py-2 text-xs font-semibold text-white dark:text-[#07080a] hover:bg-sky-700 dark:hover:bg-sky-300 transition-colors cursor-pointer"
         >
-          Preview Windows EXIF &amp; Export
+          {mediaMode === "video"
+            ? "Preview Container & Export"
+            : "Preview Windows EXIF & Export"}
           <ArrowRight className="h-3.5 w-3.5" />
         </button>
       </div>

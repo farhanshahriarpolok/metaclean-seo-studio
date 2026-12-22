@@ -1,3 +1,5 @@
+export type MediaMode = "image" | "video";
+
 export type PlatformPreset =
   | "general-seo"
   | "facebook-instagram"
@@ -15,7 +17,7 @@ export const PLATFORM_PRESETS: PlatformPresetOption[] = [
     id: "general-seo",
     label: "General SEO",
     shortLabel: "General SEO",
-    description: "Google Images, blog articles & search-rich descriptive metadata",
+    description: "Google search, blog embeds & search-rich descriptive metadata",
   },
   {
     id: "facebook-instagram",
@@ -25,9 +27,9 @@ export const PLATFORM_PRESETS: PlatformPresetOption[] = [
   },
   {
     id: "youtube-thumbnail",
-    label: "YouTube Thumbnail",
+    label: "YouTube",
     shortLabel: "YouTube",
-    description: "High-CTR thumbnail titles, curiosity hooks & search keywords",
+    description: "High-CTR titles, curiosity hooks & searchable video keywords",
   },
 ];
 
@@ -51,6 +53,16 @@ export const DEFAULT_SEO_METADATA: SeoMetadata = {
   rating: 5,
 };
 
+export const DEFAULT_VIDEO_SEO_METADATA: SeoMetadata = {
+  filename: "clean-seo-video.mp4",
+  title: "",
+  subject: "",
+  description: "",
+  tags: [],
+  author: "MetaClean Studio",
+  rating: 5,
+};
+
 export interface MetadataInspection {
   detectedTypes: string[];
   aiSignals: string[];
@@ -58,7 +70,8 @@ export interface MetadataInspection {
   summary: string;
 }
 
-export interface UploadedImageInfo {
+export interface UploadedMediaInfo {
+  kind: MediaMode;
   file: File;
   previewUrl: string;
   name: string;
@@ -66,8 +79,11 @@ export interface UploadedImageInfo {
   type: string;
   width: number;
   height: number;
+  durationSeconds?: number;
   inspection: MetadataInspection;
 }
+
+export type UploadedImageInfo = UploadedMediaInfo;
 
 export type ToastVariant = "success" | "error" | "info";
 
@@ -78,9 +94,17 @@ export interface ToastItem {
   description?: string;
 }
 
-export const MAX_FILE_SIZE_BYTES = 15 * 1024 * 1024; // 15MB
+export const MAX_FILE_SIZE_BYTES = 15 * 1024 * 1024; // 15MB for images
+export const MAX_VIDEO_FILE_SIZE_BYTES = 100 * 1024 * 1024; // 100MB for videos
+
 export const ALLOWED_MIME_TYPES = [
   "image/png",
   "image/jpeg",
   "image/webp",
+] as const;
+
+export const ALLOWED_VIDEO_MIME_TYPES = [
+  "video/mp4",
+  "video/quicktime",
+  "video/webm",
 ] as const;
