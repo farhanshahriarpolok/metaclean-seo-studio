@@ -183,8 +183,8 @@ export function MetaCleanStudio() {
       if (videoDetected && file.size > MAX_VIDEO_FILE_SIZE_BYTES) {
         pushToast(
           "error",
-          "Video exceeds 100MB limit",
-          "Please choose a video smaller than 100MB."
+          "Video exceeds 200MB limit",
+          "Please choose a video smaller than 200MB."
         );
         return;
       }
@@ -426,7 +426,7 @@ export function MetaCleanStudio() {
         document.body.appendChild(anchor);
         anchor.click();
         anchor.remove();
-        URL.revokeObjectURL(downloadUrl);
+        window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 10_000);
 
         pushToast(
           "success",
@@ -748,7 +748,7 @@ export function MetaCleanStudio() {
           {/* GeistMono Spec Caption */}
           <p className="mt-4 text-[12px] font-mono text-[#64748b] dark:text-[#9c9c9d]">
             PNG &middot; JPG &middot; WEBP (15MB) &amp; MP4 &middot; MOV &middot;
-            WEBM (100MB) &mdash; Native EXIF &amp; MP4 Atoms
+            WEBM (200MB) &mdash; Native EXIF &amp; MP4 Atoms
           </p>
         </section>
 
@@ -1199,23 +1199,6 @@ export function MetaCleanStudio() {
           </div>
         </section>
       </main>
-
-      {/* Clean Centered Static Footer Bar (Zero Overlap) */}
-      <footer className="relative z-10 border-t border-slate-200/80 dark:border-white/[0.08] py-7 px-4 text-center">
-        <div className="mx-auto flex max-w-4xl flex-col items-center gap-2">
-          <div className="inline-flex items-center gap-2 rounded-full border border-slate-200/90 dark:border-white/10 bg-white/80 dark:bg-white/[0.03] px-3.5 py-1 backdrop-blur-md">
-            <span className="h-1.5 w-1.5 rounded-full bg-sky-500 dark:bg-sky-400" />
-            <span className="text-[11px] font-mono text-[#475569] dark:text-sky-200/90">
-              100% AI Trace Strip &middot; Sharp + ISOBMFF/EBML + Gemini
-              Vision
-            </span>
-          </div>
-          <p className="text-[11px] font-mono text-[#64748b] dark:text-[#9c9c9d]">
-            MetaClean Studio &mdash; Zero-retention AI image &amp; video
-            metadata cleaner.
-          </p>
-        </div>
-      </footer>
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>

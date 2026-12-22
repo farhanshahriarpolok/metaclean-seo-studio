@@ -243,7 +243,11 @@ function parseIsoBoxes(
 
     const payloadStart = cursor + headerSize;
     const payloadEnd = cursor + totalSize;
-    const payload = bytes.slice(payloadStart, payloadEnd);
+    // Use zero-copy subarray for large boxes like mdat; only copy small offset tables we mutate
+    const payload =
+      type === "stco" || type === "co64"
+        ? bytes.slice(payloadStart, payloadEnd)
+        : bytes.subarray(payloadStart, payloadEnd);
 
     const box: IsoBox = {
       type,
@@ -667,11 +671,10 @@ export async function processVideoFile(
       ? "video/quicktime"
       : "video/mp4";
 
-  const copy = new Uint8Array(outputBytes.length);
-  copy.set(outputBytes);
-
   return {
-    blob: new Blob([copy.buffer], { type: mimeType }),
+    blob: new Blob([outputBytes as Uint8Array<ArrayBuffer>], {
+      type: mimeType,
+    }),
     filename: safeFilename,
     container,
   };

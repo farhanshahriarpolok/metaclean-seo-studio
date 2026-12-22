@@ -95,7 +95,7 @@ export interface ToastItem {
 }
 
 export const MAX_FILE_SIZE_BYTES = 15 * 1024 * 1024; // 15MB for images
-export const MAX_VIDEO_FILE_SIZE_BYTES = 100 * 1024 * 1024; // 100MB for videos
+export const MAX_VIDEO_FILE_SIZE_BYTES = 200 * 1024 * 1024; // 200MB for videos
 
 export const ALLOWED_MIME_TYPES = [
   "image/png",
